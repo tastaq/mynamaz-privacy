@@ -65,12 +65,10 @@
   }
   function handoff(message, config) {
     if (!/^[a-zA-Z][a-zA-Z0-9_]{4,31}$/.test(config.miniAppBotUsername)) throw new Error('invalid_bot');
-    const bare = `https://t.me/${config.miniAppBotUsername}`;
-    if ([...message].length > config.maxMessageCodePoints) return {mode:'tooLong',url:bare};
-    const url = `${bare}?text=${encodeURIComponent(message)}`;
-    return url.length <= config.maxDeepLinkLength ? {mode:'prefill',url} : {mode:'copy',url:bare};
+    const bare=botChatURL(config);
+    return {mode:message.length>config.maxMessageCodePoints?'tooLong':'copy',url:bare};
   }
-  function wireMessage(d, language) {
+  function wireMessage(d, language, requestId) {
     // Explicitly sent by the user to AppBot. Never take identity from client input.
     const fields = d.type === 'help'
       ? ['name','city','story','need','helpKind','until','consent',...(d.helpKind === 'money' ? ['amount','transfer'] : [])]
@@ -78,8 +76,19 @@
     const payload = {schema:'mynamaz-miniapp-request-v2',language,type:d.type};
     for (const key of fields) payload[key] = d[key];
     payload.phone=text(d.phone);payload.whatsapp=text(d.whatsapp);payload.contactConsent=d.contactConsent===true;
+    if(requestId!==undefined){if(!validRequestId(requestId))throw Error('invalid_request_id');payload.requestId=requestId;}
     return 'MYNAMAZ_REQUEST_V2\n'+JSON.stringify(payload);
   }
+  function validRequestId(value){return typeof value==='string'&&/^(?=.*[a-f])[a-f0-9]{16}$/.test(value);}
+  function requestId(bytes){if(!(bytes instanceof Uint8Array)||bytes.length!==8)throw Error('invalid_random');const value=Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('');if(!validRequestId(value))throw Error('retry_random');return value;}
+  function botChatURL(config){if(config.miniAppBotUsername?.toLowerCase()!=='mynamazappbot')throw Error('wrong_bot');return 'https://t.me/MyNamazAppBot?start=ad';}
+  function canSendData(sdk,launch){return launch==='keyboard'&&typeof sdk?.platform==='string'&&sdk.platform!=='unknown'&&typeof sdk?.sendData==='function'&&typeof sdk.initData==='string'&&sdk.initData==='';}
+  function utf8Bytes(value){return new TextEncoder().encode(value).length;}
+  function almatyParts(epoch){if(!Number.isFinite(epoch))throw Error('trusted_time_required');const d=new Date(epoch+5*3600000);return {year:d.getUTCFullYear(),month:d.getUTCMonth()+1,day:d.getUTCDate(),hour:d.getUTCHours()};}
+  function almatyISO(epoch){const p=almatyParts(epoch);return `${p.year}-${String(p.month).padStart(2,'0')}-${String(p.day).padStart(2,'0')}`;}
+  function almatyDate(epoch){const p=almatyParts(epoch);return `${String(p.day).padStart(2,'0')}.${String(p.month).padStart(2,'0')}.${p.year}`;}
+  function reviewNotice(strings,ref,epoch){const h=almatyParts(epoch).hour;return strings[h>=8&&h<22?'receivedDay':'receivedNight'].replace('{n}',ref);}
+  function serverEpoch(date,age,elapsed=0){if(typeof date!=='string'||!date.endsWith('GMT'))throw Error('server_date_missing');const n=Date.parse(date),a=age==null?0:Number(age);if(!Number.isFinite(n)||!Number.isFinite(a)||a<0||a>86400||!Number.isFinite(elapsed)||elapsed<0||elapsed>30000)throw Error('server_date_invalid');return n+a*1000+elapsed/2;}
   function methodTarget(method) {
     if (method.url) {
       try { const u = new URL(method.url); if (u.protocol === 'https:' && !u.username && !u.password) return {type:'link',value:u.href}; } catch (_) { /* Invalid config stays disabled. */ }
@@ -101,5 +110,5 @@
     };
     const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);
   }
-  return Object.freeze({limits,phone,cardLike,todayISO,validDate,validate,buildMessage,wireMessage,handoff,methodTarget,bankLaunchURL,contrast});
+  return Object.freeze({validRequestId,requestId,botChatURL,canSendData,utf8Bytes,almatyISO,almatyDate,reviewNotice,serverEpoch,limits,phone,cardLike,todayISO,validDate,validate,buildMessage,wireMessage,handoff,methodTarget,bankLaunchURL,contrast});
 });

@@ -3,10 +3,11 @@
   const C = window.MN_CORE, config = window.MN_CONFIG, texts = window.MN_TEXT;
   const sdk = window.Telegram?.WebApp;
   const inTelegram = Boolean(sdk && sdk.platform && sdk.platform !== 'unknown');
-  const canPrefill = () => inTelegram && typeof sdk.openTelegramLink==='function';
+  const keyboardLaunch = () => inTelegram && C.canSendData(sdk,query.get('launch'));
+  let serverClock=null,clockPromise=null,sendBusy=false,sendOperation=0,handedOff=false;
   const query = new URLSearchParams(window.location.search);
   const browserLanguage = (navigator.language || 'ru').slice(0,2);
-  const state = { language: texts[query.get('lang')] ? query.get('lang') : texts[browserLanguage] ? browserLanguage : 'ru', tab:'request', step:0, errors:{}, draft:blank() };
+  const state = { language: texts[query.get('lang')] ? query.get('lang') : texts[browserLanguage] ? browserLanguage : 'ru', tab:'request', step:0, errors:{}, draft:blank(), requestId:null };
   const startParam=query.get('tgWebAppStartParam') || '';
   if(startParam==='ad'){state.tab='request';state.step=0;}
   function blank() { return {type:'help',helpKind:'goods',category:'tour',name:'',city:'',story:'',need:'',amount:'',transfer:'',until:'',consent:false,title:'',description:'',address:'',contact:'',phone:'',whatsapp:'',contactConsent:false}; }
@@ -35,7 +36,7 @@
     let input;
     if (choices) input=`<span class="select-wrap"><select ${attrs}>${choices.map(v=>`<option value="${v}" ${state.draft[key]===v ? 'selected' : ''}>${esc(t(v))}</option>`).join('')}</select></span>`;
     else if (area) input=`<textarea ${attrs} maxlength="${C.limits[key]}" rows="4" placeholder="${esc(t(hint))}">${esc(state.draft[key])}</textarea>`;
-    else input=`<input ${attrs} type="${type}" value="${esc(state.draft[key])}" ${type==='date' ? `min="${C.todayISO()}"` : ''} ${type==='tel' ? 'inputmode="tel"' : key==='amount' ? 'inputmode="numeric" pattern="[0-9]*" maxlength="9"' : ''} ${C.limits[key] ? `maxlength="${C.limits[key]}"` : ''} ${hint ? `placeholder="${esc(t(hint))}"` : ''}>`;
+    else input=`<input ${attrs} type="${type}" value="${esc(state.draft[key])}" ${type==='date'&&trustedNow()!==null ? `min="${C.almatyISO(trustedNow())}"` : ''} ${type==='tel' ? 'inputmode="tel"' : key==='amount' ? 'inputmode="numeric" pattern="[0-9]*" maxlength="9"' : ''} ${C.limits[key] ? `maxlength="${C.limits[key]}"` : ''} ${hint ? `placeholder="${esc(t(hint))}"` : ''}>`;
     return `<label class="field"><span class="field-label">${esc(t(label))}</span>${input}${helper ? `<small id="hint-${key}">${esc(t(helper))}</small>` : ''}${error(key)}</label>`;
   }
   function stepper() {
@@ -48,11 +49,10 @@
   function request() {
     const d=state.draft;
     if (state.step===0) return `<p class="eyebrow">${esc(t('eyebrow'))}</p><h1>${esc(t('requestTitle'))}</h1><p class="intro">${esc(t('requestIntro'))}</p>${stepper()}<div class="choices" role="radiogroup" aria-label="${esc(t('steps')[0])}">${['help','commercial'].map(kind=>`<label class="choice"><input type="radio" name="request-type" data-field="type" value="${kind}" ${d.type===kind?'checked':''}><span class="choice-icon">${icon(kind==='help'?'heart':'shop')}</span><span class="choice-copy"><strong>${esc(t(kind==='help'?'helpType':'commercialType'))}</strong><small>${esc(t(kind==='help'?'helpSub':'commercialSub'))}</small></span><span class="radio-dot" aria-hidden="true"></span></label>`).join('')}</div>${actions()}<p class="quiet-note">${icon('shield')}<span>${esc(t('moderation'))}</span></p>`;
-    if (state.step===1) return `<h1>${esc(t(d.type==='help'?'detailsTitle':'commercialTitle'))}</h1><p class="intro">${esc(t('detailsIntro'))}</p>${stepper()}<form id="details-form" class="form-card" autocomplete="off" novalidate>${d.type==='help' ? field('name',{hint:'nameHint'})+field('city',{hint:'cityHint'})+field('story',{area:true,hint:'storyHint'})+field('helpKind',{choices:['goods','money','volunteer']})+field('need',{area:true,hint:'needHint'})+(d.helpKind==='money'?field('amount',{hint:'amountHint'})+field('transfer',{type:'tel',label:'transfer',hint:'transferHint',helper:'phoneHint'}):'') : field('category',{choices:['tour','learning','products','shop']})+field('title',{hint:'titleHint'})+field('description',{area:true,hint:'descriptionHint'})+field('address',{hint:'addressHint'})+field('city',{hint:'cityHint'})}${field('phone',{type:'tel',helper:'privatePhoneHint'})}${field('whatsapp',{type:'tel',label:'optionalWhatsapp'})}</form><p class="quiet-note">${icon('shield')}<span>${esc(t('sensitive'))}</span></p>${actions()}`;
+    if (state.step===1) return `<h1>${esc(t(d.type==='help'?'detailsTitle':'commercialTitle'))}</h1><p class="intro">${esc(t('detailsIntro'))}</p>${stepper()}<form id="details-form" class="form-card" autocomplete="off" novalidate>${d.type==='help' ? field('name',{hint:'nameHint'})+field('city',{hint:'cityHint'})+field('story',{area:true,hint:'storyHint'})+field('helpKind',{choices:['goods','money','volunteer']})+field('need',{area:true,hint:'needHint'})+`<div id="money-fields" ${d.helpKind==='money'?'':'hidden'}>${field('amount',{hint:'amountHint'})+field('transfer',{type:'tel',label:'transfer',hint:'transferHint',helper:'phoneHint'})}</div>` : field('category',{choices:['tour','learning','products','shop']})+field('title',{hint:'titleHint'})+field('description',{area:true,hint:'descriptionHint'})+field('address',{hint:'addressHint'})+field('city',{hint:'cityHint'})}${field('phone',{type:'tel',helper:'privatePhoneHint'})}${field('whatsapp',{type:'tel',label:'optionalWhatsapp'})}</form><p class="quiet-note">${icon('shield')}<span>${esc(t('sensitive'))}</span></p>${actions()}`;
     if (state.step===2) return `<h1>${esc(t('conditionsTitle'))}</h1><p class="intro">${esc(t(d.type==='help'?'conditionsIntro':'commercialConditions'))}</p>${stepper()}${d.type==='help' ? `<div class="form-card">${field('until',{type:'date'})}<label class="check"><input id="field-consent" data-field="consent" name="consent" type="checkbox" ${d.consent?'checked':''} aria-describedby="error-consent"><span>${esc(t('consent'))}</span></label>${error('consent')}</div><div class="notice">${icon('alert')}<p><strong>${esc(t('intermediary'))}</strong>${esc(t('intermediaryBody'))}</p></div>` : `<div class="form-card"><h2>${esc(t('commercialConditions'))}</h2><p class="intro">${esc(t('commercialConditionsBody'))}</p></div>`}<div class="form-card"><label class="check"><input id="field-contactConsent" aria-describedby="error-contactConsent" data-field="contactConsent" name="contactConsent" type="checkbox" ${d.contactConsent?'checked':''}><span>${esc(t('contactConsent'))}</span></label>${error('contactConsent')}<p class="intro">${esc(t('contactsPrivate'))}</p></div>${photoNote()}${actions('preview')}<p class="handoff-note">${esc(t('privacy'))}</p>`;
-    const message=C.buildMessage(d,state.language,texts[state.language]), target=C.handoff(C.wireMessage(d,state.language),config);
-    if(!canPrefill() && target.mode==='prefill')target.mode='copy';
-    return `<p class="eyebrow">${esc(t('preview'))}</p><h1>${esc(t('previewTitle'))}</h1><p class="intro">${esc(t('previewIntro'))}</p>${stepper()}<pre class="preview" id="preview-text" tabindex="0">${esc(message)}</pre><pre class="preview" id="copy-payload" hidden tabindex="0">${esc(C.wireMessage(d,state.language))}</pre><button class="btn copy-action full" type="button" data-action="copy">${icon('copy')}${esc(t('copy'))}</button>${target.mode==='copy' ? `<div class="notice">${icon('copy')}<p>${esc(t('longLink'))}</p></div>` : target.mode==='tooLong'?`<p class="field-error">${esc(t('tooLong'))}</p>`:''}<div class="actions"><button type="button" class="btn secondary" data-action="back">${esc(t('back'))}</button><button type="button" class="btn primary" data-action="send" ${target.mode==='tooLong'?'disabled':''}>${esc(t(target.mode==='copy'?'openChat':'send'))}${icon('arrow')}</button></div><p class="handoff-note">${esc(t('handoff'))}</p><p class="handoff-note">@${esc(config.miniAppBotUsername)}</p>`;
+    const message=C.buildMessage(d,state.language,texts[state.language]),wire=C.wireMessage(d,state.language,ensureRequestId()),target=C.handoff(wire,config),automatic=keyboardLaunch()&&C.utf8Bytes(wire)<=4096;
+    return `<p class="eyebrow">${esc(t('preview'))}</p><h1>${esc(t('previewTitle'))}</h1><p class="intro">${esc(t('previewIntro'))}</p>${stepper()}<pre class="preview" id="preview-text" tabindex="0">${esc(message)}</pre><pre class="preview" id="copy-payload" hidden tabindex="0">${esc(wire)}</pre><button class="btn copy-action full" type="button" data-action="copy">${icon('copy')}${esc(t('copy'))}</button>${!automatic&&target.mode==='copy' ? `<div class="notice">${icon('copy')}<p>${esc(t('longLink'))}</p></div>` : target.mode==='tooLong'?`<p class="field-error">${esc(t('tooLong'))}</p>`:''}<div class="notice" aria-live="polite"><p><strong>${esc(t('reviewTimeTitle'))}</strong><span id="review-time">${reviewTime()}</span></p></div><div class="actions"><button type="button" class="btn secondary" data-action="back">${esc(t('back'))}</button><button type="button" class="btn primary" data-action="send" ${target.mode==='tooLong'?'disabled':''}>${esc(t('send'))}${icon('arrow')}</button></div><p class="handoff-note">${esc(t('handoff'))}</p><p class="handoff-note">@${esc(config.miniAppBotUsername)}</p>`;
   }
   let bankOperation=0,bankBusy=false;
   function supportMethod(method) {
@@ -79,6 +79,8 @@
   }
   function changeDraft(node) {
     const key=node.dataset.field;
+    const value=node.type==='checkbox'?node.checked:node.value;if(state.draft[key]===value)return;
+    state.requestId=null;sendOperation++;sendBusy=false;handedOff=false;
     if (key==='type' && !node.checked) return;
     state.draft[key]=node.type==='checkbox'?node.checked:node.value;
     if (['phone','whatsapp'].includes(key)) {state.draft.contactConsent=false;const contactConsent=document.getElementById('field-contactConsent');if(contactConsent)contactConsent.checked=false;}
@@ -88,14 +90,15 @@
     }
     delete state.errors[key];
     const err=document.getElementById('error-'+key);if(err)err.textContent='';node.removeAttribute('aria-invalid');
-    if (key==='type' || key==='helpKind') { render(false);document.getElementById('field-'+key)?.focus(); }
+    if(key==='type')render(false);
+    if(key==='helpKind'){const money=document.getElementById('money-fields');if(money)money.hidden=state.draft.helpKind!=='money';node.blur();}
   }
   function goBack() {
     if(state.tab==='support'){state.tab='request';render();return;}
-    if(state.step>0){state.step--;state.errors={};render();}
+    sendOperation++;sendBusy=false;if(state.step>0){state.step--;state.errors={};render();}
   }
   function next() {
-    state.errors=C.validate(state.draft,state.step);
+    state.errors=validateDraft(state.step);
     if(Object.keys(state.errors).length){render(false);document.querySelector('[aria-invalid=true],#field-consent')?.focus();return;}
     state.step=Math.min(3,state.step+1);render();
   }
@@ -112,16 +115,38 @@
     }
     const anchor=document.createElement('a');anchor.href=url;anchor.target='_blank';anchor.rel='noopener noreferrer';document.body.append(anchor);anchor.click();anchor.remove();
   }
-  function send() {
-    const errors=C.validate(state.draft);
-    if(Object.keys(errors).length){state.errors=errors;state.step=Object.keys(C.validate(state.draft,1)).length?1:2;render();return;}
-    const target=C.handoff(C.wireMessage(state.draft,state.language),config);
-    if(!canPrefill() && target.mode==='prefill'){target.mode='copy';target.url=`https://t.me/${config.miniAppBotUsername}`;}
-    if(target.mode==='tooLong'){toast(t('tooLong'));return;}
-    try {
-      if(canPrefill() && target.mode==='prefill'){sdk.openTelegramLink(target.url);}else{openURL(target.url,true);}
-      toast(t('chatOpened'));
-    } catch (_) {toast(t('openFailed'));}
+  function trustedNow(){if(!serverClock)return null;const elapsed=performance.now()-serverClock.at;if(elapsed<0||elapsed>10*60000)return null;return serverClock.epoch+elapsed;}
+  function validateDraft(step='all'){return C.validate(state.draft,step,trustedNow()===null?'0001-01-01':C.almatyISO(trustedNow()));}
+  function ensureRequestId(){if(!state.requestId){for(let i=0;i<8;i++){try{state.requestId=C.requestId(crypto.getRandomValues(new Uint8Array(8)));break;}catch(_){}}if(!state.requestId)throw Error('random_unavailable');}return state.requestId;}
+  function reviewTime(){const epoch=trustedNow();return epoch===null?esc(t('clockUnavailable')):esc(t('beforeSending'))+'<br>'+esc(C.reviewNotice(texts[state.language],ensureRequestId(),epoch));}
+  async function refreshClock(){
+    if(clockPromise)return clockPromise;
+    clockPromise=(async()=>{
+      const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),5000),started=performance.now();
+      try{const url=new URL('index.html',location.href);url.search='clock='+Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>x.toString(16).padStart(2,'0')).join('');
+        const response=await fetch(url.href,{method:'HEAD',cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal});if(!response.ok)throw Error('clock_unavailable');
+        serverClock={epoch:C.serverEpoch(response.headers.get('Date'),response.headers.get('Age'),performance.now()-started),at:performance.now()};
+      }catch(_){serverClock=null;}finally{clearTimeout(timer);clockPromise=null;const node=document.getElementById('review-time');if(node)node.innerHTML=reviewTime();}
+    })();return clockPromise;
+  }
+  function openBotChat(){const url=C.botChatURL(config);
+    if(inTelegram&&typeof sdk.openTelegramLink==='function'){try{sdk.openTelegramLink(url);try{sdk.close?.();}catch(_){}return;}catch(_){}}
+    const anchor=document.createElement('a');anchor.href=url;anchor.target='_self';anchor.rel='noopener noreferrer';document.body.append(anchor);anchor.click();anchor.remove();
+  }
+  async function send(){
+    if(sendBusy||handedOff)return;
+    const errors=validateDraft();if(Object.keys(errors).length){state.errors=errors;state.step=Object.keys(validateDraft(1)).length?1:2;render();return;}
+    const wire=C.wireMessage(state.draft,state.language,ensureRequestId()),target=C.handoff(wire,config);if(target.mode==='tooLong'){toast(t('tooLong'));return;}
+    const operation=++sendOperation;sendBusy=true;document.querySelectorAll('[data-action=send]').forEach(b=>{b.disabled=true;});
+    try{
+      await refreshClock();if(operation!==sendOperation)return;
+      const latestErrors=validateDraft();if(Object.keys(latestErrors).length){state.errors=latestErrors;state.step=Object.keys(validateDraft(1)).length?1:2;render();return;}
+      if(keyboardLaunch()&&C.utf8Bytes(wire)<=4096){
+        try{toast(t('sending'));sdk.sendData(wire);handedOff=true;toast(t('sentToTelegram'));return;}catch(_){/* The same request ID protects the copied fallback from duplicates. */}
+      }
+      const copied=await copyText(wire);if(operation!==sendOperation)return;if(!copied)return;
+      try{openBotChat();toast(t('chatOpened'));}catch(_){toast(t('openFailed'));}
+    }finally{if(operation===sendOperation){sendBusy=false;document.querySelectorAll('[data-action=send]').forEach(b=>{b.disabled=handedOff;});}}
   }
   function bankInfo(id) {
     const method=config.supportMethods.find(m=>m.id==='bank-phone');
@@ -185,8 +210,8 @@
     const inset=inTelegram?sdk.contentSafeAreaInset||{}:{};
     for(const side of ['top','bottom'])document.documentElement.style.setProperty('--tg-safe-'+side,Math.max(0,Math.min(160,Number(inset[side])||0))+'px');
   }
-  document.getElementById('language').addEventListener('change',e=>{if(texts[e.target.value]){state.language=e.target.value;render(false);}});
-  document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b){state.tab=b.dataset.tab;render();}});
+  document.getElementById('language').addEventListener('change',e=>{if(texts[e.target.value]){state.language=e.target.value;state.requestId=null;sendOperation++;sendBusy=false;handedOff=false;render(false);}});
+  document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b){state.tab=b.dataset.tab;sendOperation++;sendBusy=false;render();}});
   document.querySelector('.tabs').addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();state.tab=(e.key==='Home'||e.key==='ArrowLeft')?'request':'support';render(false);document.getElementById('tab-'+state.tab).focus();}});
   content.addEventListener('submit',e=>{e.preventDefault();next();});
   content.addEventListener('input',e=>{if(e.target.dataset.field && !['radio','checkbox','select-one'].includes(e.target.type))changeDraft(e.target);});
@@ -194,17 +219,18 @@
   content.addEventListener('click',e=>{
     const button=e.target.closest('button');if(!button || button.disabled)return;
     const action=button.dataset.action;
-    if(action==='next')next();if(action==='back')goBack();if(action==='send')send();if(action==='copy')copyText(C.wireMessage(state.draft,state.language));
+    if(action==='next')next();if(action==='back')goBack();if(action==='send')void send();if(action==='copy')copyText(C.wireMessage(state.draft,state.language,ensureRequestId()));
     if(button.dataset.bankOpen)void copyAndOpenBank(button.dataset.bankOpen);
     else if(button.dataset.bankRetry)retryBank(button.dataset.bankRetry);
     else if(button.dataset.method)pay(button.dataset.method);
   });
-  function clearMemory(){bankOperation++;bankBusy=false;state.draft=blank();state.errors={};state.step=0;content.replaceChildren();}
+  function clearMemory(){sendOperation++;sendBusy=false;handedOff=false;state.requestId=null;bankOperation++;bankBusy=false;state.draft=blank();state.errors={};state.step=0;content.replaceChildren();}
   window.addEventListener('pagehide',clearMemory);
-  window.addEventListener('pageshow',e=>{if(e.persisted){clearMemory();render(false);}});
+  window.addEventListener('pageshow',e=>{if(e.persisted){clearMemory();render(false);void refreshClock();}});
   if(inTelegram){
     try{sdk.ready?.();sdk.expand?.();sdk.BackButton?.onClick(goBack);sdk.onEvent?.('themeChanged',setTheme);sdk.onEvent?.('safeAreaChanged',safeArea);sdk.onEvent?.('contentSafeAreaChanged',safeArea);}catch(_){/* The HTML form remains usable. */}
   }
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')void refreshClock();});
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>{if(!inTelegram)setTheme();});
-  setTheme();render(false);
+  setTheme();render(false);void refreshClock();
 })();
