@@ -177,7 +177,7 @@
     if(C.contrast(get('--muted'),get('--bg'))<4.5 || C.contrast(get('--muted'),get('--surface'))<4.5)root.style.setProperty('--muted',get('--text'));
     if(C.contrast(get('--accent'),get('--bg'))<3)root.style.setProperty('--accent',theme==='dark'?'#a4ddc8':'#006b5b');
     if(C.contrast(get('--on-accent'),get('--accent'))<4.5)root.style.setProperty('--on-accent',C.contrast('#ffffff',get('--accent'))>C.contrast('#101a17',get('--accent'))?'#ffffff':'#101a17');
-    document.getElementById('brand-icon').src=`assets/icon-${theme}.png`;
+    document.getElementById('brand-icon').src=`assets/icon-${theme}.png?v=${{"light": "8a0d5d8fef64", "dark": "e5fa271385ca"}[theme]}`;
     if(inTelegram){try{sdk.setHeaderColor?.('bg_color');sdk.setBackgroundColor?.(get('--bg'));}catch(_){}}
     safeArea();
   }
