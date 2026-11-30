@@ -1,11 +1,11 @@
 (function(root){'use strict';const strings=Object.freeze({
   ru: {
-    receivedTitle:"Заявка получена",
+    receivedTitle:"Заявка №{n} получена",
     receivedDay:"Ваша заявка №{n} отправлена на проверку. Обычно мы отвечаем в течение 2 часов. Ответ придёт в этот чат.",
     receivedNight:"Ваша заявка №{n} отправлена на проверку. Она поступила в ночное время и будет рассмотрена утром, после 9:00. Ответ придёт в этот чат.",
     apply:"Подать заявку",
     keyboardHelp:"Нажмите «Подать заявку», заполните форму и отправьте её. Заявка придёт этому боту; фотографии можно добавить ответом на квитанцию.",
-    approved:"Ваша заявка №{n} одобрена и будет опубликована {date}.",
+    approved:"Заявка №{n} одобрена и опубликована, показывается до {until} (время Алматы).",
     declined:"По заявке №{n} отказ: {reason}",
     resubmit:"Чтобы подать заново, нажмите «Подать заявку», исправьте данные и отправьте новую заявку.",
     reviewTimeTitle:"Срок рассмотрения после отправки",
@@ -29,12 +29,12 @@
     phone:"Телефон",whatsapp:"WhatsApp",optionalWhatsapp:"WhatsApp (необязательно)",contactConsent:"Согласен опубликовать указанные контакты",contactsPrivate:"Без согласия номера останутся только у модератора и не попадут в объявление.",privatePhoneHint:"Для связи по заявке. Публикация — только с вашим согласием."
   },
   kk: {
-    receivedTitle:"Өтінім алынды",
+    receivedTitle:"№{n} өтінім алынды",
     receivedDay:"№{n} өтініміңіз тексеруге жіберілді. Әдетте 2 сағат ішінде жауап береміз. Жауап осы чатқа келеді.",
     receivedNight:"№{n} өтініміңіз тексеруге жіберілді. Ол түнде түскендіктен, таңертең сағат 9:00-ден кейін қаралады. Жауап осы чатқа келеді.",
     apply:"Өтінім беру",
     keyboardHelp:"«Өтінім беру» түймесін басып, нысанды толтырып жіберіңіз. Өтінім осы ботқа келеді; фотоларды түбіртекке жауап ретінде қосуға болады.",
-    approved:"№{n} өтініміңіз мақұлданды және {date} күні жарияланады.",
+    approved:"№{n} өтініміңіз мақұлданып, жарияланды. {until} дейін көрсетіледі (Алматы уақыты).",
     declined:"№{n} өтінім қабылданбады: {reason}",
     resubmit:"Қайта беру үшін «Өтінім беру» түймесін басып, деректерді түзетіп, жаңа өтінім жіберіңіз.",
     reviewTimeTitle:"Жібергеннен кейінгі қарау мерзімі",
@@ -58,12 +58,12 @@
     phone:"Телефон",whatsapp:"WhatsApp",optionalWhatsapp:"WhatsApp (міндетті емес)",contactConsent:"Көрсетілген байланыс деректерін жариялауға келісемін",contactsPrivate:"Келісімсіз нөмірлер тек модераторда қалады және хабарландыруда жарияланбайды.",privatePhoneHint:"Өтінім бойынша байланысу үшін. Тек келісіміңізбен жарияланады."
   },
   en: {
-    receivedTitle:"Request received",
+    receivedTitle:"Request #{n} received",
     receivedDay:"Your request #{n} has been sent for review. We usually reply within 2 hours. The reply will arrive in this chat.",
     receivedNight:"Your request #{n} has been sent for review. It arrived at night and will be reviewed in the morning, after 09:00. The reply will arrive in this chat.",
     apply:"Submit a request",
     keyboardHelp:"Tap “Submit a request”, complete the form and send it. It goes to this bot; attach photos as a reply to the receipt.",
-    approved:"Your request #{n} has been approved and will be published on {date}.",
+    approved:"Request #{n} has been approved and published, and is shown until {until} (Almaty time).",
     declined:"Request #{n} was declined: {reason}",
     resubmit:"To apply again, tap “Submit a request”, correct the details and send a new request.",
     reviewTimeTitle:"Review time after sending",

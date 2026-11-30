@@ -84,9 +84,11 @@
   function botChatURL(config){if(config.miniAppBotUsername?.toLowerCase()!=='mynamazappbot')throw Error('wrong_bot');return 'https://t.me/MyNamazAppBot?start=ad';}
   function canSendData(sdk,launch){return launch==='keyboard'&&typeof sdk?.platform==='string'&&sdk.platform!=='unknown'&&typeof sdk?.sendData==='function'&&typeof sdk.initData==='string'&&sdk.initData==='';}
   function utf8Bytes(value){return new TextEncoder().encode(value).length;}
-  function almatyParts(epoch){if(!Number.isFinite(epoch))throw Error('trusted_time_required');const d=new Date(epoch+5*3600000);return {year:d.getUTCFullYear(),month:d.getUTCMonth()+1,day:d.getUTCDate(),hour:d.getUTCHours()};}
+  function almatyParts(epoch){if(!Number.isFinite(epoch))throw Error('trusted_time_required');const d=new Date(epoch+5*3600000);return {year:d.getUTCFullYear(),month:d.getUTCMonth()+1,day:d.getUTCDate(),hour:d.getUTCHours(),minute:d.getUTCMinutes()};}
   function almatyISO(epoch){const p=almatyParts(epoch);return `${p.year}-${String(p.month).padStart(2,'0')}-${String(p.day).padStart(2,'0')}`;}
   function almatyDate(epoch){const p=almatyParts(epoch);return `${String(p.day).padStart(2,'0')}.${String(p.month).padStart(2,'0')}.${p.year}`;}
+  function almatyDateTime(epoch){const p=almatyParts(epoch);return almatyDate(epoch)+' '+String(p.hour).padStart(2,'0')+':'+String(p.minute).padStart(2,'0');}
+  function almatyEndOfDay(day){if(!validDate(day,'0000-01-01'))throw Error('invalid_almaty_date');return Date.parse(day+'T23:59:59+05:00');}
   function reviewNotice(strings,ref,epoch){const h=almatyParts(epoch).hour;return strings[h>=8&&h<22?'receivedDay':'receivedNight'].replace('{n}',ref);}
   function serverEpoch(date,age,elapsed=0){if(typeof date!=='string'||!date.endsWith('GMT'))throw Error('server_date_missing');const n=Date.parse(date),a=age==null?0:Number(age);if(!Number.isFinite(n)||!Number.isFinite(a)||a<0||a>86400||!Number.isFinite(elapsed)||elapsed<0||elapsed>30000)throw Error('server_date_invalid');return n+a*1000+elapsed/2;}
   function methodTarget(method) {
@@ -110,5 +112,5 @@
     };
     const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);
   }
-  return Object.freeze({validRequestId,requestId,botChatURL,canSendData,utf8Bytes,almatyISO,almatyDate,reviewNotice,serverEpoch,limits,phone,cardLike,todayISO,validDate,validate,buildMessage,wireMessage,handoff,methodTarget,bankLaunchURL,contrast});
+  return Object.freeze({validRequestId,requestId,botChatURL,canSendData,utf8Bytes,almatyISO,almatyDate,almatyDateTime,almatyEndOfDay,reviewNotice,serverEpoch,limits,phone,cardLike,todayISO,validDate,validate,buildMessage,wireMessage,handoff,methodTarget,bankLaunchURL,contrast});
 });
