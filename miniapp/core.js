@@ -1,0 +1,90 @@
+/* Pure validation/formatting. No storage, network, user identity or DOM. */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.MN_CORE = api;
+})(typeof window === 'object' ? window : globalThis, function () {
+  'use strict';
+  const limits = Object.freeze({ name:80,city:80,story:600,need:400,title:100,description:900,address:150,contact:120 });
+  const text = value => String(value ?? '').trim();
+  const size = value => [...text(value)].length;
+  const phone = value => /^\+?[\d ()-]+$/.test(text(value)) && /^\d{10,15}$/.test(text(value).replace(/\D/g,''));
+  const cardLike = value => /(?:^|\D)(?:\d[ -]?){16,19}(?:\D|$)/.test(text(value));
+  function todayISO(now = new Date()) { return `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`; }
+  function validDate(value, today) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const parsed = new Date(`${value}T12:00:00Z`);
+    return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0,10) === value && value >= today;
+  }
+  function validate(d, step = 'all', today = todayISO()) {
+    const errors = {};
+    if (!['help','commercial'].includes(d.type)) return {type:'invalidType'};
+    const details = step === 1 || step === 'all';
+    const terms = step === 2 || step === 'all';
+    if (details) {
+      const fields = d.type === 'help' ? ['name','city','story','need'] : ['title','description','address','contact'];
+      for (const field of fields) {
+        if (!text(d[field])) errors[field] = 'required';
+        else if (size(d[field]) > limits[field]) errors[field] = 'tooMany';
+        else if (cardLike(d[field])) errors[field] = 'noCards';
+      }
+      if (d.type === 'help') {
+        if (!['goods','money','volunteer'].includes(d.helpKind)) errors.helpKind = 'required';
+        if (d.helpKind === 'money') {
+          if (!/^\d{1,9}$/.test(text(d.amount)) || Number(d.amount) <= 0) errors.amount = 'invalidAmount';
+          if (!phone(d.transfer)) errors.transfer = 'invalidPhone';
+        }
+      } else if (!['tour','learning','products','shop'].includes(d.category)) errors.category = 'required';
+    }
+    if (terms && d.type === 'help') {
+      if (!validDate(text(d.until), today)) errors.until = 'invalidDate';
+      if (d.consent !== true) errors.consent = 'needConsent';
+    }
+    return errors;
+  }
+  function buildMessage(d, language, strings) {
+    const t = key => strings[key];
+    const lines = [t('messageTitle'),`${t('messageLang')}: ${language.toUpperCase()}`,`${t('messageType')}: ${t(d.type === 'help' ? 'helpType' : 'commercialType')}`,''];
+    const add = (key, value) => lines.push(`${t(key)}: ${text(value)}`);
+    if (d.type === 'help') {
+      add('name',d.name);add('city',d.city);add('story',d.story);add('helpKind',t(d.helpKind));add('need',d.need);
+      if (d.helpKind === 'money') { add('amount',d.amount);add('transfer',d.transfer); }
+      add('messageTerm',d.until);add('messageConsent',d.consent ? t('yes') : '—');
+      lines.push('',t('intermediary')+'. '+t('intermediaryBody'));
+    } else {
+      add('category',t(d.category));add('title',d.title);add('description',d.description);add('address',d.address);add('contact',d.contact);
+      lines.push('',t('commercialConditions')+'.');
+    }
+    lines.push('',t('photosBody'),t('messageReview'));
+    return lines.join('\n');
+  }
+  function handoff(message, config) {
+    if (!/^[a-zA-Z][a-zA-Z0-9_]{4,31}$/.test(config.ownerUsername)) throw new Error('invalid_owner');
+    const bare = `https://t.me/${config.ownerUsername}`;
+    if ([...message].length > config.maxMessageCodePoints) return {mode:'tooLong',url:bare};
+    const url = `${bare}?text=${encodeURIComponent(message)}`;
+    return url.length <= config.maxDeepLinkLength ? {mode:'prefill',url} : {mode:'copy',url:bare};
+  }
+  function methodTarget(method) {
+    if (method.url) {
+      try { const u = new URL(method.url); if (u.protocol === 'https:' && !u.username && !u.password) return {type:'link',value:u.href}; } catch (_) { /* Invalid config stays disabled. */ }
+    }
+    return phone(method.copyPhone) ? {type:'copy',value:text(method.copyPhone)} : null;
+  }
+  function bankLaunchURL(bank) {
+    // Audited official public entry points; not a recipient/amount URL contract.
+    const approved = { kaspi:'https://kaspi.kz/transfers', halyk:'https://halyk.go.link/dzXxN' };
+    return bank && approved[bank.id] === bank.openUrl ? bank.openUrl : null;
+  }
+  function contrast(a,b) {
+    const lum = hex => {
+      let v = hex.replace('#','');
+      if (/^[a-f0-9]{3}$/i.test(v)) v=[...v].map(c=>c+c).join('');
+      if (!/^[a-f0-9]{6}$/i.test(v)) return 0;
+      const c=[0,2,4].map(i=>parseInt(v.slice(i,i+2),16)/255).map(x=>x<=.04045 ? x/12.92 : ((x+.055)/1.055)**2.4);
+      return .2126*c[0]+.7152*c[1]+.0722*c[2];
+    };
+    const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);
+  }
+  return Object.freeze({limits,phone,cardLike,todayISO,validDate,validate,buildMessage,handoff,methodTarget,bankLaunchURL,contrast});
+});
