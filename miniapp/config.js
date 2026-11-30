@@ -1,6 +1,5 @@
 /* Owner-approved public contacts (tasks364/365). No tokens or card details. */
 window.MN_CONFIG = Object.freeze({
-  ownerUsername: 'azamatdos',
   channelUrl: 'https://t.me/mynamaz_kz',
   miniAppBotUsername: 'MyNamazAppBot',
   maxMessageCodePoints: 4096,

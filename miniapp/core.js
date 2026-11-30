@@ -5,10 +5,10 @@
   else root.MN_CORE = api;
 })(typeof window === 'object' ? window : globalThis, function () {
   'use strict';
-  const limits = Object.freeze({ name:80,city:80,story:600,need:400,title:100,description:900,address:150,contact:120 });
+  const limits = Object.freeze({ name:80,city:80,story:600,need:400,title:100,description:900,address:150,contact:120,phone:32,whatsapp:32 });
   const text = value => String(value ?? '').trim();
   const size = value => [...text(value)].length;
-  const phone = value => /^\+?[\d ()-]+$/.test(text(value)) && /^\d{10,15}$/.test(text(value).replace(/\D/g,''));
+  const phone = value => /^\+?[\d ()-]+$/.test(text(value)) && /^[1-9]\d{9,14}$/.test(text(value).replace(/\D/g,''));
   const cardLike = value => /(?:^|\D)(?:\d[ -]?){16,19}(?:\D|$)/.test(text(value));
   function todayISO(now = new Date()) { return `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`; }
   function validDate(value, today) {
@@ -22,23 +22,27 @@
     const details = step === 1 || step === 'all';
     const terms = step === 2 || step === 'all';
     if (details) {
-      const fields = d.type === 'help' ? ['name','city','story','need'] : ['title','description','address','contact'];
+      const fields = d.type === 'help' ? ['name','city','story','need'] : ['title','description','address','city'];
       for (const field of fields) {
         if (!text(d[field])) errors[field] = 'required';
         else if (size(d[field]) > limits[field]) errors[field] = 'tooMany';
         else if (cardLike(d[field])) errors[field] = 'noCards';
       }
+      if (!phone(d.phone)) errors.phone = 'invalidPhone';
+      if (text(d.whatsapp) && !phone(d.whatsapp)) errors.whatsapp = 'invalidPhone';
       if (d.type === 'help') {
         if (!['goods','money','volunteer'].includes(d.helpKind)) errors.helpKind = 'required';
         if (d.helpKind === 'money') {
           if (!/^\d{1,9}$/.test(text(d.amount)) || Number(d.amount) <= 0) errors.amount = 'invalidAmount';
           if (!phone(d.transfer)) errors.transfer = 'invalidPhone';
+          else if (text(d.transfer).replace(/\D/g,'') !== text(d.phone).replace(/\D/g,'')) errors.transfer = 'sameRecipient';
         }
       } else if (!['tour','learning','products','shop'].includes(d.category)) errors.category = 'required';
     }
     if (terms && d.type === 'help') {
       if (!validDate(text(d.until), today)) errors.until = 'invalidDate';
       if (d.consent !== true) errors.consent = 'needConsent';
+      if (d.helpKind === 'money' && d.contactConsent !== true) errors.contactConsent = 'needConsent';
     }
     return errors;
   }
@@ -52,18 +56,29 @@
       add('messageTerm',d.until);add('messageConsent',d.consent ? t('yes') : '—');
       lines.push('',t('intermediary')+'. '+t('intermediaryBody'));
     } else {
-      add('category',t(d.category));add('title',d.title);add('description',d.description);add('address',d.address);add('contact',d.contact);
+      add('category',t(d.category));add('title',d.title);add('description',d.description);add('address',d.address);add('city',d.city);
       lines.push('',t('commercialConditions')+'.');
     }
+    add('phone',d.phone);if(text(d.whatsapp)) add('whatsapp',d.whatsapp);add('contactConsent',d.contactConsent === true ? t('yes') : t('contactsPrivate'));
     lines.push('',t('photosBody'),t('messageReview'));
     return lines.join('\n');
   }
   function handoff(message, config) {
-    if (!/^[a-zA-Z][a-zA-Z0-9_]{4,31}$/.test(config.ownerUsername)) throw new Error('invalid_owner');
-    const bare = `https://t.me/${config.ownerUsername}`;
+    if (!/^[a-zA-Z][a-zA-Z0-9_]{4,31}$/.test(config.miniAppBotUsername)) throw new Error('invalid_bot');
+    const bare = `https://t.me/${config.miniAppBotUsername}`;
     if ([...message].length > config.maxMessageCodePoints) return {mode:'tooLong',url:bare};
     const url = `${bare}?text=${encodeURIComponent(message)}`;
     return url.length <= config.maxDeepLinkLength ? {mode:'prefill',url} : {mode:'copy',url:bare};
+  }
+  function wireMessage(d, language) {
+    // Explicitly sent by the user to AppBot. Never take identity from client input.
+    const fields = d.type === 'help'
+      ? ['name','city','story','need','helpKind','until','consent',...(d.helpKind === 'money' ? ['amount','transfer'] : [])]
+      : ['category','title','description','address','city'];
+    const payload = {schema:'mynamaz-miniapp-request-v2',language,type:d.type};
+    for (const key of fields) payload[key] = d[key];
+    payload.phone=text(d.phone);payload.whatsapp=text(d.whatsapp);payload.contactConsent=d.contactConsent===true;
+    return 'MYNAMAZ_REQUEST_V2\n'+JSON.stringify(payload);
   }
   function methodTarget(method) {
     if (method.url) {
@@ -86,5 +101,5 @@
     };
     const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);
   }
-  return Object.freeze({limits,phone,cardLike,todayISO,validDate,validate,buildMessage,handoff,methodTarget,bankLaunchURL,contrast});
+  return Object.freeze({limits,phone,cardLike,todayISO,validDate,validate,buildMessage,wireMessage,handoff,methodTarget,bankLaunchURL,contrast});
 });

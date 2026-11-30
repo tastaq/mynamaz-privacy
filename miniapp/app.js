@@ -7,7 +7,9 @@
   const query = new URLSearchParams(window.location.search);
   const browserLanguage = (navigator.language || 'ru').slice(0,2);
   const state = { language: texts[query.get('lang')] ? query.get('lang') : texts[browserLanguage] ? browserLanguage : 'ru', tab:'request', step:0, errors:{}, draft:blank() };
-  function blank() { return {type:'help',helpKind:'goods',category:'tour',name:'',city:'',story:'',need:'',amount:'',transfer:'',until:'',consent:false,title:'',description:'',address:'',contact:''}; }
+  const startParam=query.get('tgWebAppStartParam') || '';
+  if(startParam==='ad'){state.tab='request';state.step=0;}
+  function blank() { return {type:'help',helpKind:'goods',category:'tour',name:'',city:'',story:'',need:'',amount:'',transfer:'',until:'',consent:false,title:'',description:'',address:'',contact:'',phone:'',whatsapp:'',contactConsent:false}; }
   const t = key => texts[state.language][key];
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const paths = {
@@ -46,11 +48,11 @@
   function request() {
     const d=state.draft;
     if (state.step===0) return `<p class="eyebrow">${esc(t('eyebrow'))}</p><h1>${esc(t('requestTitle'))}</h1><p class="intro">${esc(t('requestIntro'))}</p>${stepper()}<div class="choices" role="radiogroup" aria-label="${esc(t('steps')[0])}">${['help','commercial'].map(kind=>`<label class="choice"><input type="radio" name="request-type" data-field="type" value="${kind}" ${d.type===kind?'checked':''}><span class="choice-icon">${icon(kind==='help'?'heart':'shop')}</span><span class="choice-copy"><strong>${esc(t(kind==='help'?'helpType':'commercialType'))}</strong><small>${esc(t(kind==='help'?'helpSub':'commercialSub'))}</small></span><span class="radio-dot" aria-hidden="true"></span></label>`).join('')}</div>${actions()}<p class="quiet-note">${icon('shield')}<span>${esc(t('moderation'))}</span></p>`;
-    if (state.step===1) return `<h1>${esc(t(d.type==='help'?'detailsTitle':'commercialTitle'))}</h1><p class="intro">${esc(t('detailsIntro'))}</p>${stepper()}<form id="details-form" class="form-card" autocomplete="off" novalidate>${d.type==='help' ? field('name',{hint:'nameHint'})+field('city',{hint:'cityHint'})+field('story',{area:true,hint:'storyHint'})+field('helpKind',{choices:['goods','money','volunteer']})+field('need',{area:true,hint:'needHint'})+(d.helpKind==='money'?field('amount',{hint:'amountHint'})+field('transfer',{type:'tel',label:'transfer',hint:'transferHint',helper:'phoneHint'}):'') : field('category',{choices:['tour','learning','products','shop']})+field('title',{hint:'titleHint'})+field('description',{area:true,hint:'descriptionHint'})+field('address',{hint:'addressHint'})+field('contact',{hint:'contactHint'})}</form><p class="quiet-note">${icon('shield')}<span>${esc(t('sensitive'))}</span></p>${actions()}`;
-    if (state.step===2) return `<h1>${esc(t('conditionsTitle'))}</h1><p class="intro">${esc(t(d.type==='help'?'conditionsIntro':'commercialConditions'))}</p>${stepper()}${d.type==='help' ? `<div class="form-card">${field('until',{type:'date'})}<label class="check"><input id="field-consent" data-field="consent" name="consent" type="checkbox" ${d.consent?'checked':''} aria-describedby="error-consent"><span>${esc(t('consent'))}</span></label>${error('consent')}</div><div class="notice">${icon('alert')}<p><strong>${esc(t('intermediary'))}</strong>${esc(t('intermediaryBody'))}</p></div>` : `<div class="form-card"><h2>${esc(t('commercialConditions'))}</h2><p class="intro">${esc(t('commercialConditionsBody'))}</p></div>`}${photoNote()}${actions('preview')}<p class="handoff-note">${esc(t('privacy'))}</p>`;
-    const message=C.buildMessage(d,state.language,texts[state.language]), target=C.handoff(message,config);
+    if (state.step===1) return `<h1>${esc(t(d.type==='help'?'detailsTitle':'commercialTitle'))}</h1><p class="intro">${esc(t('detailsIntro'))}</p>${stepper()}<form id="details-form" class="form-card" autocomplete="off" novalidate>${d.type==='help' ? field('name',{hint:'nameHint'})+field('city',{hint:'cityHint'})+field('story',{area:true,hint:'storyHint'})+field('helpKind',{choices:['goods','money','volunteer']})+field('need',{area:true,hint:'needHint'})+(d.helpKind==='money'?field('amount',{hint:'amountHint'})+field('transfer',{type:'tel',label:'transfer',hint:'transferHint',helper:'phoneHint'}):'') : field('category',{choices:['tour','learning','products','shop']})+field('title',{hint:'titleHint'})+field('description',{area:true,hint:'descriptionHint'})+field('address',{hint:'addressHint'})+field('city',{hint:'cityHint'})}${field('phone',{type:'tel',helper:'privatePhoneHint'})}${field('whatsapp',{type:'tel',label:'optionalWhatsapp'})}</form><p class="quiet-note">${icon('shield')}<span>${esc(t('sensitive'))}</span></p>${actions()}`;
+    if (state.step===2) return `<h1>${esc(t('conditionsTitle'))}</h1><p class="intro">${esc(t(d.type==='help'?'conditionsIntro':'commercialConditions'))}</p>${stepper()}${d.type==='help' ? `<div class="form-card">${field('until',{type:'date'})}<label class="check"><input id="field-consent" data-field="consent" name="consent" type="checkbox" ${d.consent?'checked':''} aria-describedby="error-consent"><span>${esc(t('consent'))}</span></label>${error('consent')}</div><div class="notice">${icon('alert')}<p><strong>${esc(t('intermediary'))}</strong>${esc(t('intermediaryBody'))}</p></div>` : `<div class="form-card"><h2>${esc(t('commercialConditions'))}</h2><p class="intro">${esc(t('commercialConditionsBody'))}</p></div>`}<div class="form-card"><label class="check"><input id="field-contactConsent" aria-describedby="error-contactConsent" data-field="contactConsent" name="contactConsent" type="checkbox" ${d.contactConsent?'checked':''}><span>${esc(t('contactConsent'))}</span></label>${error('contactConsent')}<p class="intro">${esc(t('contactsPrivate'))}</p></div>${photoNote()}${actions('preview')}<p class="handoff-note">${esc(t('privacy'))}</p>`;
+    const message=C.buildMessage(d,state.language,texts[state.language]), target=C.handoff(C.wireMessage(d,state.language),config);
     if(!canPrefill() && target.mode==='prefill')target.mode='copy';
-    return `<p class="eyebrow">${esc(t('preview'))}</p><h1>${esc(t('previewTitle'))}</h1><p class="intro">${esc(t('previewIntro'))}</p>${stepper()}<pre class="preview" id="preview-text" tabindex="0">${esc(message)}</pre><button class="btn copy-action full" type="button" data-action="copy">${icon('copy')}${esc(t('copy'))}</button>${target.mode==='copy' ? `<div class="notice">${icon('copy')}<p>${esc(t('longLink'))}</p></div>` : target.mode==='tooLong'?`<p class="field-error">${esc(t('tooLong'))}</p>`:''}<div class="actions"><button type="button" class="btn secondary" data-action="back">${esc(t('back'))}</button><button type="button" class="btn primary" data-action="send" ${target.mode==='tooLong'?'disabled':''}>${esc(t(target.mode==='copy'?'openChat':'send'))}${icon('arrow')}</button></div><p class="handoff-note">${esc(t('handoff'))}</p><p class="handoff-note">@${esc(config.ownerUsername)}</p>`;
+    return `<p class="eyebrow">${esc(t('preview'))}</p><h1>${esc(t('previewTitle'))}</h1><p class="intro">${esc(t('previewIntro'))}</p>${stepper()}<pre class="preview" id="preview-text" tabindex="0">${esc(message)}</pre><pre class="preview" id="copy-payload" hidden tabindex="0">${esc(C.wireMessage(d,state.language))}</pre><button class="btn copy-action full" type="button" data-action="copy">${icon('copy')}${esc(t('copy'))}</button>${target.mode==='copy' ? `<div class="notice">${icon('copy')}<p>${esc(t('longLink'))}</p></div>` : target.mode==='tooLong'?`<p class="field-error">${esc(t('tooLong'))}</p>`:''}<div class="actions"><button type="button" class="btn secondary" data-action="back">${esc(t('back'))}</button><button type="button" class="btn primary" data-action="send" ${target.mode==='tooLong'?'disabled':''}>${esc(t(target.mode==='copy'?'openChat':'send'))}${icon('arrow')}</button></div><p class="handoff-note">${esc(t('handoff'))}</p><p class="handoff-note">@${esc(config.miniAppBotUsername)}</p>`;
   }
   let bankOperation=0,bankBusy=false;
   function supportMethod(method) {
@@ -79,7 +81,8 @@
     const key=node.dataset.field;
     if (key==='type' && !node.checked) return;
     state.draft[key]=node.type==='checkbox'?node.checked:node.value;
-    if (key!=='consent') {
+    if (['phone','whatsapp'].includes(key)) {state.draft.contactConsent=false;const contactConsent=document.getElementById('field-contactConsent');if(contactConsent)contactConsent.checked=false;}
+    if (key!=='consent' && key!=='contactConsent') {
       state.draft.consent=false;
       const consent=document.getElementById('field-consent');if(consent)consent.checked=false;
     }
@@ -99,7 +102,7 @@
   async function copyText(value, phone=false) {
     try { if(!navigator.clipboard?.writeText)throw new Error('clipboard_unavailable');await navigator.clipboard.writeText(value);toast(t(phone?'phoneCopied':'copied'));return true; }
     catch (_) {
-      const preview=phone?document.querySelector('[data-support-phone]'):document.getElementById('preview-text');if(preview){const range=document.createRange();range.selectNodeContents(preview);const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);preview.focus();}
+      const preview=phone?document.querySelector('[data-support-phone]'):document.getElementById('copy-payload');if(preview){preview.hidden=false;const range=document.createRange();range.selectNodeContents(preview);const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);preview.focus();}
       toast(t(phone?'phoneCopyFailed':'copyFailed'));return false;
     }
   }
@@ -112,8 +115,8 @@
   function send() {
     const errors=C.validate(state.draft);
     if(Object.keys(errors).length){state.errors=errors;state.step=Object.keys(C.validate(state.draft,1)).length?1:2;render();return;}
-    const target=C.handoff(C.buildMessage(state.draft,state.language,texts[state.language]),config);
-    if(!canPrefill() && target.mode==='prefill'){target.mode='copy';target.url=`https://t.me/${config.ownerUsername}`;}
+    const target=C.handoff(C.wireMessage(state.draft,state.language),config);
+    if(!canPrefill() && target.mode==='prefill'){target.mode='copy';target.url=`https://t.me/${config.miniAppBotUsername}`;}
     if(target.mode==='tooLong'){toast(t('tooLong'));return;}
     try {
       if(canPrefill() && target.mode==='prefill'){sdk.openTelegramLink(target.url);}else{openURL(target.url,true);}
@@ -164,7 +167,7 @@
     const keys=['--bg','--surface','--text','--muted','--accent','--on-accent','--tint','--line'];keys.forEach(k=>root.style.removeProperty(k));
     const params=inTelegram?sdk.themeParams||{}:{};
     const hex=value=>/^#[a-f0-9]{6}$/i.test(value||'');
-    const pairs={'--bg':params.bg_color,'--surface':params.secondary_bg_color,'--text':params.text_color,'--muted':params.hint_color,'--accent':params.button_color,'--on-accent':params.button_text_color};
+    const pairs={'--bg':params.bg_color,'--surface':params.secondary_bg_color,'--text':params.text_color,'--muted':params.hint_color};
     for(const [key,value] of Object.entries(pairs)){if(hex(value))root.style.setProperty(key,value);}
     const css=getComputedStyle(root), get=k=>css.getPropertyValue(k).trim();
     // Keep custom Telegram themes readable even when hint/button colors are weak.
@@ -191,7 +194,7 @@
   content.addEventListener('click',e=>{
     const button=e.target.closest('button');if(!button || button.disabled)return;
     const action=button.dataset.action;
-    if(action==='next')next();if(action==='back')goBack();if(action==='send')send();if(action==='copy')copyText(C.buildMessage(state.draft,state.language,texts[state.language]));
+    if(action==='next')next();if(action==='back')goBack();if(action==='send')send();if(action==='copy')copyText(C.wireMessage(state.draft,state.language));
     if(button.dataset.bankOpen)void copyAndOpenBank(button.dataset.bankOpen);
     else if(button.dataset.bankRetry)retryBank(button.dataset.bankRetry);
     else if(button.dataset.method)pay(button.dataset.method);
