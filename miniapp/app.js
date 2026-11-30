@@ -6,7 +6,7 @@
   const canPrefill = () => inTelegram && typeof sdk.openTelegramLink==='function';
   const query = new URLSearchParams(window.location.search);
   const browserLanguage = (navigator.language || 'ru').slice(0,2);
-  const state = { language: texts[query.get('lang')] ? query.get('lang') : texts[browserLanguage] ? browserLanguage : 'ru', tab:'request', step:0, errors:{}, amount:500, draft:blank() };
+  const state = { language: texts[query.get('lang')] ? query.get('lang') : texts[browserLanguage] ? browserLanguage : 'ru', tab:'request', step:0, errors:{}, draft:blank() };
   function blank() { return {type:'help',helpKind:'goods',category:'tour',name:'',city:'',story:'',need:'',amount:'',transfer:'',until:'',consent:false,title:'',description:'',address:'',contact:''}; }
   const t = key => texts[state.language][key];
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -59,7 +59,7 @@
     return `<button type="button" class="method" data-method="${esc(method.id)}" ${!target?'disabled aria-disabled="true"':''}><strong>${esc(label)}</strong>${target?icon('arrow'):`<span>${esc(t('notReady'))}</span>`}</button>`;
   }
   function support() {
-    return `<div class="support-hero">${icon('gift')}</div><p class="eyebrow">${esc(t('supportEyebrow'))}</p><h1>${esc(t('supportTitle'))}</h1><p class="intro">${esc(t('supportIntro'))}</p><h2>${esc(t('chooseAmount'))}</h2><div class="amounts" role="group" aria-label="${esc(t('chooseAmount'))}">${[...config.supportAmounts,'custom'].map(a=>`<button type="button" class="amount" data-amount="${a}" aria-pressed="${state.amount===a}">${a==='custom'?esc(t('custom')):new Intl.NumberFormat(state.language).format(a)+' ₸'}</button>`).join('')}</div><p class="support-amount-hint">${esc(t('supportAmountHint'))}</p>${state.amount==='custom'?`<label class="field"><span class="field-label">${esc(t('customAmount'))}</span><input id="custom-amount" inputmode="numeric" type="text" pattern="[0-9]*" maxlength="9" autocomplete="off" value="${esc(state.customAmount || '')}"><span id="custom-error" class="field-error"></span></label>`:''}<h2 class="section-gap">${esc(t('chooseMethod'))}</h2><div class="methods">${config.supportMethods.map(supportMethod).join('')}</div><div class="support-note">${config.supportMethods.every(m=>!C.methodTarget(m))?`<p>${esc(t('methodsUnavailable'))}</p>`:''}<p>${esc(t('voluntary'))}</p></div>`;
+    return `<div class="support-hero">${icon('gift')}</div><p class="eyebrow">${esc(t('supportEyebrow'))}</p><h1>${esc(t('supportTitle'))}</h1><p class="intro">${esc(t('supportIntro'))}</p><h2 class="section-gap">${esc(t('chooseMethod'))}</h2><div class="methods">${config.supportMethods.map(supportMethod).join('')}</div><div class="support-note">${config.supportMethods.every(m=>!C.methodTarget(m))?`<p>${esc(t('methodsUnavailable'))}</p>`:''}<p>${esc(t('voluntary'))}</p></div>`;
   }
   function syncBackButton() {
     if (!inTelegram || !sdk.BackButton) return;
@@ -186,18 +186,17 @@
   document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b){state.tab=b.dataset.tab;render();}});
   document.querySelector('.tabs').addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();state.tab=(e.key==='Home'||e.key==='ArrowLeft')?'request':'support';render(false);document.getElementById('tab-'+state.tab).focus();}});
   content.addEventListener('submit',e=>{e.preventDefault();next();});
-  content.addEventListener('input',e=>{if(e.target.dataset.field && !['radio','checkbox','select-one'].includes(e.target.type))changeDraft(e.target);if(e.target.id==='custom-amount')state.customAmount=e.target.value;});
+  content.addEventListener('input',e=>{if(e.target.dataset.field && !['radio','checkbox','select-one'].includes(e.target.type))changeDraft(e.target);});
   content.addEventListener('change',e=>{if(e.target.dataset.field && ['radio','checkbox','select-one'].includes(e.target.type))changeDraft(e.target);});
   content.addEventListener('click',e=>{
     const button=e.target.closest('button');if(!button || button.disabled)return;
     const action=button.dataset.action;
     if(action==='next')next();if(action==='back')goBack();if(action==='send')send();if(action==='copy')copyText(C.buildMessage(state.draft,state.language,texts[state.language]));
-    if(button.dataset.amount){state.amount=button.dataset.amount==='custom'?'custom':Number(button.dataset.amount);render(false);if(state.amount==='custom')document.getElementById('custom-amount').focus();}
     if(button.dataset.bankOpen)void copyAndOpenBank(button.dataset.bankOpen);
     else if(button.dataset.bankRetry)retryBank(button.dataset.bankRetry);
     else if(button.dataset.method)pay(button.dataset.method);
   });
-  function clearMemory(){bankOperation++;bankBusy=false;state.draft=blank();state.errors={};state.step=0;state.customAmount='';content.replaceChildren();}
+  function clearMemory(){bankOperation++;bankBusy=false;state.draft=blank();state.errors={};state.step=0;content.replaceChildren();}
   window.addEventListener('pagehide',clearMemory);
   window.addEventListener('pageshow',e=>{if(e.persisted){clearMemory();render(false);}});
   if(inTelegram){
