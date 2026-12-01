@@ -1,0 +1,2 @@
+/* Owner decision401, 2026-12-01. Telegram Mini App and its bot only. Edit data here, then deploy both together. */
+(function(root,factory){const data=factory();if(typeof module==='object'&&module.exports)module.exports=data;else root.MN_TARIFFS=data;})(typeof window==='object'?window:globalThis,function(){return Object.freeze({currency:'KZT',pricesKzt:Object.freeze({1:500,3:1000,7:2500,14:4000,30:7000})});});

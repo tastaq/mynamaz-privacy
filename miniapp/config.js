@@ -1,5 +1,5 @@
 /* Owner-approved public contacts (tasks364/365). No tokens or card details. */
-window.MN_CONFIG = Object.freeze({
+(function(root,factory){const data=factory();if(typeof module==='object'&&module.exports)module.exports=data;else root.MN_CONFIG=data;})(typeof window==='object'?window:globalThis,function(){return Object.freeze({
   channelUrl: 'https://t.me/mynamaz_kz',
   miniAppBotUsername: 'MyNamazAppBot',
   maxMessageCodePoints: 4096,
@@ -11,4 +11,4 @@ window.MN_CONFIG = Object.freeze({
       Object.freeze({ id: 'halyk', label: 'Halyk', openUrl: 'https://halyk.go.link/dzXxN' }),
     ]), url: null, copyPhone: "+7 778 796 64 10" }),
   ]),
-});
+});});

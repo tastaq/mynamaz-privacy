@@ -10,7 +10,7 @@
   const state = { language: texts[query.get('lang')] ? query.get('lang') : texts[browserLanguage] ? browserLanguage : 'ru', tab:'request', step:0, errors:{}, draft:blank(), requestId:null };
   const startParam=query.get('tgWebAppStartParam') || '';
   if(startParam==='ad'){state.tab='request';state.step=0;}
-  function blank() { return {type:'help',helpKind:'goods',category:'tour',name:'',city:'',story:'',need:'',amount:'',transfer:'',until:'',consent:false,title:'',description:'',address:'',contact:'',phone:'',whatsapp:'',contactConsent:false}; }
+  function blank() { return {type:'help',helpKind:'goods',category:'tour',name:'',city:'',story:'',need:'',amount:'',transfer:'',until:'',startDate:'',endDate:'',durationDays:'1',consent:false,title:'',description:'',address:'',contact:'',phone:'',whatsapp:'',contactConsent:false}; }
   const t = key => texts[state.language][key];
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const paths = {
@@ -31,10 +31,10 @@
   }
   const error = key => `<span class="field-error" id="error-${key}">${state.errors[key] ? esc(t(state.errors[key])) : ''}</span>`;
   function field(key, options={}) {
-    const { type='text',label=key,hint,helper,area=false,choices } = options;
+    const { type='text',label=key,hint,helper,area=false,choices,choiceLabel } = options;
     const attrs=`id="field-${key}" name="${key}" data-field="${key}" autocomplete="off" aria-describedby="error-${key}${helper ? ' hint-'+key : ''}" ${state.errors[key] ? 'aria-invalid="true"' : ''}`;
     let input;
-    if (choices) input=`<span class="select-wrap"><select ${attrs}>${choices.map(v=>`<option value="${v}" ${state.draft[key]===v ? 'selected' : ''}>${esc(t(v))}</option>`).join('')}</select></span>`;
+    if (choices) input=`<span class="select-wrap"><select ${attrs}>${choices.map(v=>`<option value="${v}" ${state.draft[key]===v ? 'selected' : ''}>${esc(choiceLabel?choiceLabel(v):t(v))}</option>`).join('')}</select></span>`;
     else if (area) input=`<textarea ${attrs} maxlength="${C.limits[key]}" rows="4" placeholder="${esc(t(hint))}">${esc(state.draft[key])}</textarea>`;
     else input=`<input ${attrs} type="${type}" value="${esc(state.draft[key])}" ${type==='date'&&trustedNow()!==null ? `min="${C.almatyISO(trustedNow())}"` : ''} ${type==='tel' ? 'inputmode="tel"' : key==='amount' ? 'inputmode="numeric" pattern="[0-9]*" maxlength="9"' : ''} ${C.limits[key] ? `maxlength="${C.limits[key]}"` : ''} ${hint ? `placeholder="${esc(t(hint))}"` : ''}>`;
     return `<label class="field"><span class="field-label">${esc(t(label))}</span>${input}${helper ? `<small id="hint-${key}">${esc(t(helper))}</small>` : ''}${error(key)}</label>`;
@@ -50,7 +50,7 @@
     const d=state.draft;
     if (state.step===0) return `<p class="eyebrow">${esc(t('eyebrow'))}</p><h1>${esc(t('requestTitle'))}</h1><p class="intro">${esc(t('requestIntro'))}</p>${stepper()}<div class="choices" role="radiogroup" aria-label="${esc(t('steps')[0])}">${['help','commercial'].map(kind=>`<label class="choice"><input type="radio" name="request-type" data-field="type" value="${kind}" ${d.type===kind?'checked':''}><span class="choice-icon">${icon(kind==='help'?'heart':'shop')}</span><span class="choice-copy"><strong>${esc(t(kind==='help'?'helpType':'commercialType'))}</strong><small>${esc(t(kind==='help'?'helpSub':'commercialSub'))}</small></span><span class="radio-dot" aria-hidden="true"></span></label>`).join('')}</div>${actions()}<p class="quiet-note">${icon('shield')}<span>${esc(t('moderation'))}</span></p>`;
     if (state.step===1) return `<h1>${esc(t(d.type==='help'?'detailsTitle':'commercialTitle'))}</h1><p class="intro">${esc(t('detailsIntro'))}</p>${stepper()}<form id="details-form" class="form-card" autocomplete="off" novalidate>${d.type==='help' ? field('name',{hint:'nameHint'})+field('city',{hint:'cityHint'})+field('story',{area:true,hint:'storyHint'})+field('helpKind',{choices:['goods','money','volunteer']})+field('need',{area:true,hint:'needHint'})+`<div id="money-fields" ${d.helpKind==='money'?'':'hidden'}>${field('amount',{hint:'amountHint'})+field('transfer',{type:'tel',label:'transfer',hint:'transferHint',helper:'phoneHint'})}</div>` : field('category',{choices:['tour','learning','products','shop']})+field('title',{hint:'titleHint'})+field('description',{area:true,hint:'descriptionHint'})+field('address',{hint:'addressHint'})+field('city',{hint:'cityHint'})}${field('phone',{type:'tel',helper:'privatePhoneHint'})}${field('whatsapp',{type:'tel',label:'optionalWhatsapp'})}</form><p class="quiet-note">${icon('shield')}<span>${esc(t('sensitive'))}</span></p>${actions()}`;
-    if (state.step===2) return `<h1>${esc(t('conditionsTitle'))}</h1><p class="intro">${esc(t(d.type==='help'?'conditionsIntro':'commercialConditions'))}</p>${stepper()}${d.type==='help' ? `<div class="form-card">${field('until',{type:'date'})}<label class="check"><input id="field-consent" data-field="consent" name="consent" type="checkbox" ${d.consent?'checked':''} aria-describedby="error-consent"><span>${esc(t('consent'))}</span></label>${error('consent')}</div><div class="notice">${icon('alert')}<p><strong>${esc(t('intermediary'))}</strong>${esc(t('intermediaryBody'))}</p></div>` : `<div class="form-card"><h2>${esc(t('commercialConditions'))}</h2><p class="intro">${esc(t('commercialConditionsBody'))}</p></div>`}<div class="form-card"><label class="check"><input id="field-contactConsent" aria-describedby="error-contactConsent" data-field="contactConsent" name="contactConsent" type="checkbox" ${d.contactConsent?'checked':''}><span>${esc(t('contactConsent'))}</span></label>${error('contactConsent')}<p class="intro">${esc(t('contactsPrivate'))}</p></div>${photoNote()}${actions('preview')}<p class="handoff-note">${esc(t('privacy'))}</p>`;
+    if (state.step===2) return `<h1>${esc(t('conditionsTitle'))}</h1><p class="intro">${esc(t(d.type==='help'?'conditionsIntro':'commercialConditions'))}</p>${stepper()}${d.type==='help' ? `<div class="form-card">${field('until',{type:'date'})}<label class="check"><input id="field-consent" data-field="consent" name="consent" type="checkbox" ${d.consent?'checked':''} aria-describedby="error-consent"><span>${esc(t('consent'))}</span></label>${error('consent')}</div><div class="notice">${icon('alert')}<p><strong>${esc(t('intermediary'))}</strong>${esc(t('intermediaryBody'))}</p></div>` : `<div class="form-card"><h2>${esc(t('commercialConditions'))}</h2><p class="intro">${esc(t('commercialConditionsBody'))}</p>${field('startDate',{type:'date'})}${field('durationDays',{choices:C.tariffTerms().map(String),choiceLabel:v=>C.termLabel(texts[state.language],Number(v))+' — '+C.formatPrice(C.tariffOffer('2026-01-01',v).priceKzt,state.language)})}<div class="field"><span class="field-label">${esc(t('endDate'))}</span><output id="field-endDate" aria-live="polite"></output>${error('endDate')}</div><div class="notice"><p id="tariff-summary" aria-live="polite"></p></div><p class="intro">${esc(t('commercialPaymentRule'))}</p></div>`}<div class="form-card"><label class="check"><input id="field-contactConsent" aria-describedby="error-contactConsent" data-field="contactConsent" name="contactConsent" type="checkbox" ${d.contactConsent?'checked':''}><span>${esc(t('contactConsent'))}</span></label>${error('contactConsent')}<p class="intro">${esc(t('contactsPrivate'))}</p></div>${photoNote()}${actions('preview')}<p class="handoff-note">${esc(t('privacy'))}</p>`;
     const message=C.buildMessage(d,state.language,texts[state.language]),wire=C.wireMessage(d,state.language,ensureRequestId()),target=C.handoff(wire,config),automatic=keyboardLaunch()&&C.utf8Bytes(wire)<=4096;
     return `<p class="eyebrow">${esc(t('preview'))}</p><h1>${esc(t('previewTitle'))}</h1><p class="intro">${esc(t('previewIntro'))}</p>${stepper()}<pre class="preview" id="preview-text" tabindex="0">${esc(message)}</pre><pre class="preview" id="copy-payload" hidden tabindex="0">${esc(wire)}</pre><button class="btn copy-action full" type="button" data-action="copy">${icon('copy')}${esc(t('copy'))}</button>${!automatic&&target.mode==='copy' ? `<div class="notice">${icon('copy')}<p>${esc(t('longLink'))}</p></div>` : target.mode==='tooLong'?`<p class="field-error">${esc(t('tooLong'))}</p>`:''}<div class="notice" aria-live="polite"><p><strong>${esc(t('reviewTimeTitle'))}</strong><span id="review-time">${reviewTime()}</span></p></div><div class="actions"><button type="button" class="btn secondary" data-action="back">${esc(t('back'))}</button><button type="button" class="btn primary" data-action="send" ${target.mode==='tooLong'?'disabled':''}>${esc(t(automatic?'send':'copyToBot'))}${icon('arrow')}</button></div><p class="handoff-note">${esc(t('handoff'))}</p><p class="handoff-note">@${esc(config.miniAppBotUsername)}</p>`;
   }
@@ -74,9 +74,11 @@
     document.getElementById('language').value=state.language;
     document.querySelectorAll('[data-tab]').forEach(b=>{const active=b.dataset.tab===state.tab;b.setAttribute('aria-selected',String(active));b.tabIndex=active?0:-1;});
     content.innerHTML=`<section id="panel-${state.tab}" role="tabpanel" aria-labelledby="tab-${state.tab}">${state.tab==='request'?request():support()}</section>`;
+    syncCommercialPeriod();
     syncBackButton();
     if (focus) { content.focus({preventScroll:true});window.scrollTo(0,0); }
   }
+  function syncCommercialPeriod(){if(state.draft.type!=='commercial')return;let offer;try{offer=C.tariffOffer(state.draft.startDate,state.draft.durationDays);state.draft.endDate=offer.endDate;}catch(_){state.draft.endDate='';}const output=document.getElementById('field-endDate'),summary=document.getElementById('tariff-summary');if(output)output.textContent=offer?C.formatPeriod(offer.endDate,offer.endDate,state.language):t('endCalculated');if(summary)summary.textContent=offer?C.tariffSummary(offer,state.language,texts[state.language]):t('chooseStartForPrice');}
   function changeDraft(node) {
     const key=node.dataset.field;
     const value=node.type==='checkbox'?node.checked:node.value;if(state.draft[key]===value)return;
@@ -91,6 +93,7 @@
     delete state.errors[key];
     const err=document.getElementById('error-'+key);if(err)err.textContent='';node.removeAttribute('aria-invalid');
     if(key==='type')render(false);
+    if(key==='startDate'||key==='durationDays')syncCommercialPeriod();
     if(key==='helpKind'){const money=document.getElementById('money-fields');if(money)money.hidden=state.draft.helpKind!=='money';node.blur();}
   }
   function goBack() {
@@ -118,7 +121,7 @@
   function trustedNow(){if(!serverClock)return null;const elapsed=performance.now()-serverClock.at;if(elapsed<0||elapsed>10*60000)return null;return serverClock.epoch+elapsed;}
   function validateDraft(step='all'){return C.validate(state.draft,step,trustedNow()===null?'0001-01-01':C.almatyISO(trustedNow()));}
   function ensureRequestId(){if(!state.requestId){for(let i=0;i<8;i++){try{state.requestId=C.requestId(crypto.getRandomValues(new Uint8Array(8)));break;}catch(_){}}if(!state.requestId)throw Error('random_unavailable');}return state.requestId;}
-  function reviewTime(){const epoch=trustedNow();return epoch===null?esc(t('clockUnavailable')):esc(t('beforeSending'))+'<br>'+esc(C.reviewNotice(texts[state.language],ensureRequestId(),epoch));}
+  function reviewTime(){const epoch=trustedNow();return epoch===null?esc(t('clockUnavailable')):esc(t('beforeSending'))+'<br>'+esc(C.reviewNotice({receivedDay:t('beforeSendDay'),receivedNight:t('beforeSendNight')},'',epoch));}
   async function refreshClock(){
     if(clockPromise)return clockPromise;
     clockPromise=(async()=>{

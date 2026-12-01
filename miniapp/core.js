@@ -1,10 +1,11 @@
 /* Pure validation/formatting. No storage, network, user identity or DOM. */
 (function (root, factory) {
-  const api = factory();
+  const api = factory(typeof module==='object'&&module.exports?require('./tariffs.js'):root.MN_TARIFFS);
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.MN_CORE = api;
-})(typeof window === 'object' ? window : globalThis, function () {
+})(typeof window === 'object' ? window : globalThis, function (tariffs) {
   'use strict';
+  if(!tariffs||tariffs.currency!=='KZT'||!tariffs.pricesKzt)throw Error('tariff_config_missing');
   const limits = Object.freeze({ name:80,city:80,story:600,need:400,title:100,description:900,address:150,contact:120,phone:32,whatsapp:32 });
   const text = value => String(value ?? '').trim();
   const size = value => [...text(value)].length;
@@ -16,7 +17,7 @@
     const parsed = new Date(`${value}T12:00:00Z`);
     return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0,10) === value && value >= today;
   }
-  function validate(d, step = 'all', today = todayISO()) {
+  function validate(d, step = 'all', today = todayISO(), {allowLegacyCommercial=false,allowPastStart=false,ignoreTariff=false}={}) {
     const errors = {};
     if (!['help','commercial'].includes(d.type)) return {type:'invalidType'};
     const details = step === 1 || step === 'all';
@@ -44,6 +45,13 @@
       if (d.consent !== true) errors.consent = 'needConsent';
       if (d.helpKind === 'money' && d.contactConsent !== true) errors.contactConsent = 'needConsent';
     }
+    if (terms && d.type === 'commercial' && !(allowLegacyCommercial && d.startDate === undefined && d.endDate === undefined)) {
+      if (!validDate(text(d.startDate),allowPastStart?'0001-01-01':today)) errors.startDate='invalidDate';
+      if (!validDate(text(d.endDate),today) || text(d.endDate)<text(d.startDate)) errors.endDate='invalidDateRange';
+    }
+    if(terms&&d.type==='commercial'&&!ignoreTariff&&!(allowLegacyCommercial&&d.durationDays===undefined)){
+      try{const offer=tariffOffer(d.startDate,d.durationDays);if(d.endDate!==offer.endDate)errors.endDate='invalidDateRange';if(d.tariffKey!==undefined&&d.tariffKey!==tariffKey())errors.durationDays='tariffChanged';}catch(_){errors.durationDays='invalidDuration';}
+    }
     return errors;
   }
   function buildMessage(d, language, strings) {
@@ -56,7 +64,7 @@
       add('messageTerm',d.until);add('messageConsent',d.consent ? t('yes') : '—');
       lines.push('',t('intermediary')+'. '+t('intermediaryBody'));
     } else {
-      add('category',t(d.category));add('title',d.title);add('description',d.description);add('address',d.address);add('city',d.city);
+      add('category',t(d.category));add('title',d.title);add('description',d.description);add('address',d.address);add('city',d.city);add('startDate',d.startDate);add('endDate',d.endDate);lines.push(t('periodDays')+': '+periodDays(d.startDate,d.endDate));try{lines.push(t('placementPrice')+': '+formatPrice(tariffForPeriod(d).priceKzt,language));}catch(_){}
       lines.push('',t('commercialConditions')+'.');
     }
     add('phone',d.phone);if(text(d.whatsapp)) add('whatsapp',d.whatsapp);add('contactConsent',d.contactConsent === true ? t('yes') : t('contactsPrivate'));
@@ -72,9 +80,10 @@
     // Explicitly sent by the user to AppBot. Never take identity from client input.
     const fields = d.type === 'help'
       ? ['name','city','story','need','helpKind','until','consent',...(d.helpKind === 'money' ? ['amount','transfer'] : [])]
-      : ['category','title','description','address','city'];
+      : ['category','title','description','address','city','startDate','endDate',...(d.durationDays===undefined?[]:['durationDays'])];
     const payload = {schema:'mynamaz-miniapp-request-v2',language,type:d.type};
     for (const key of fields) payload[key] = d[key];
+    if(d.type==='commercial'&&d.durationDays!==undefined)payload.tariffKey=tariffKey();
     payload.phone=text(d.phone);payload.whatsapp=text(d.whatsapp);payload.contactConsent=d.contactConsent===true;
     if(requestId!==undefined){if(!validRequestId(requestId))throw Error('invalid_request_id');payload.requestId=requestId;}
     return 'MYNAMAZ_REQUEST_V2\n'+JSON.stringify(payload);
@@ -88,6 +97,16 @@
   function almatyISO(epoch){const p=almatyParts(epoch);return `${p.year}-${String(p.month).padStart(2,'0')}-${String(p.day).padStart(2,'0')}`;}
   function almatyDate(epoch){const p=almatyParts(epoch);return `${String(p.day).padStart(2,'0')}.${String(p.month).padStart(2,'0')}.${p.year}`;}
   function almatyDateTime(epoch){const p=almatyParts(epoch);return almatyDate(epoch)+' '+String(p.hour).padStart(2,'0')+':'+String(p.minute).padStart(2,'0');}
+  function tariffKey(){return JSON.stringify(tariffs.pricesKzt);}
+  function tariffTerms(){return Object.keys(tariffs.pricesKzt).map(Number).sort((a,b)=>a-b);}
+  function tariffOffer(startDate,durationDays){const days=Number(durationDays);if(String(days)!==String(durationDays)||!Object.hasOwn(tariffs.pricesKzt,days)||!Number.isSafeInteger(tariffs.pricesKzt[days])||tariffs.pricesKzt[days]<=0)throw Error('invalid_tariff');const start=almatyStartOfDay(startDate),endDate=almatyISO(start+(days-1)*86400000);if(!validDate(endDate,startDate))throw Error('invalid_tariff_date');return {startDate,endDate,days,priceKzt:tariffs.pricesKzt[days],tariffKey:tariffKey()};}
+  function tariffForPeriod(period){const offer=tariffOffer(period.startDate,periodDays(period.startDate,period.endDate));if(offer.endDate!==period.endDate)throw Error('invalid_tariff_date');return offer;}
+  function termLabel(strings,days){return days+' '+strings[days===1?'dayOne':days<5?'dayFew':'dayMany'];}
+  function formatPrice(amount,language='ru'){return new Intl.NumberFormat(language,{useGrouping:true}).format(amount)+' ₸';}
+  function formatPeriod(startDate,endDate,language='ru'){const start=almatyStartOfDay(startDate),end=almatyStartOfDay(endDate),a=almatyParts(start),b=almatyParts(end),sameMonth=a.year===b.year&&a.month===b.month;const options={day:'numeric',month:'long',timeZone:'Asia/Almaty',...(a.year!==b.year?{year:'numeric'}:{})};const format=new Intl.DateTimeFormat(language,options);if(startDate===endDate)return format.format(start);if(!sameMonth)return format.format(start)+' – '+format.format(end);const month=format.formatToParts(end).find(p=>p.type==='month').value;return language==='en'?month+' '+a.day+'–'+b.day:a.day+'–'+b.day+' '+month;}
+  function tariffSummary(offer,language,strings){return termLabel(strings,offer.days)+', '+formatPeriod(offer.startDate,offer.endDate,language)+' — '+formatPrice(offer.priceKzt,language);}
+  function almatyStartOfDay(day){if(!validDate(day,'0001-01-01'))throw Error('invalid_almaty_date');return Date.parse(day+'T00:00:00+05:00');}
+  function periodDays(start,end){const days=(almatyStartOfDay(end)-almatyStartOfDay(start))/86400000+1;if(!Number.isSafeInteger(days)||days<1)throw Error('invalid_date_range');return days;}
   function almatyEndOfDay(day){if(!validDate(day,'0000-01-01'))throw Error('invalid_almaty_date');return Date.parse(day+'T23:59:59+05:00');}
   function reviewNotice(strings,ref,epoch){const h=almatyParts(epoch).hour;return strings[h>=8&&h<22?'receivedDay':'receivedNight'].replace('{n}',ref);}
   function serverEpoch(date,age,elapsed=0){if(typeof date!=='string'||!date.endsWith('GMT'))throw Error('server_date_missing');const n=Date.parse(date),a=age==null?0:Number(age);if(!Number.isFinite(n)||!Number.isFinite(a)||a<0||a>86400||!Number.isFinite(elapsed)||elapsed<0||elapsed>30000)throw Error('server_date_invalid');return n+a*1000+elapsed/2;}
@@ -112,5 +131,5 @@
     };
     const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);
   }
-  return Object.freeze({validRequestId,requestId,botChatURL,canSendData,utf8Bytes,almatyISO,almatyDate,almatyDateTime,almatyEndOfDay,reviewNotice,serverEpoch,limits,phone,cardLike,todayISO,validDate,validate,buildMessage,wireMessage,handoff,methodTarget,bankLaunchURL,contrast});
+  return Object.freeze({tariffKey,tariffTerms,tariffOffer,tariffForPeriod,termLabel,formatPrice,formatPeriod,tariffSummary,validRequestId,requestId,botChatURL,canSendData,utf8Bytes,almatyStartOfDay,periodDays,almatyISO,almatyDate,almatyDateTime,almatyEndOfDay,reviewNotice,serverEpoch,limits,phone,cardLike,todayISO,validDate,validate,buildMessage,wireMessage,handoff,methodTarget,bankLaunchURL,contrast});
 });
