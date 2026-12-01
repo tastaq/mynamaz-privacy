@@ -1,5 +1,13 @@
 (function(root){'use strict';const strings=Object.freeze({
   ru: {
+    addTranslation:"+ Добавить текст на другом языке",
+    translationHint:"Объявление увидят пользователи с выбранным языком. Добавьте перевод, чтобы его увидело больше людей",
+    originalLanguage:"Язык оригинала",
+    translationTitle:"Заголовок перевода",
+    translationBody:"Текст объявления на этом языке",
+    removeTranslation:"Убрать перевод",
+    invalidTranslation:"Выберите другой язык и заполните заголовок и текст перевода.",
+    publicationTooLong:"Общий текст объявления не помещается в одну публикацию. Сократите оригинал или переводы.",
     paymentRequest:"Заявка №{n} одобрена. {offer}. Оплата после одобрения. Kaspi или Halyk — перевод по номеру телефона: {phone}. После оплаты ответьте на это сообщение «Оплачено». Не присылайте документы и банковские выписки. Поступление и начало показа подтверждает владелец.",
     durationDays:"Срок показа",
     dayOne:"день",
@@ -51,6 +59,14 @@
     phone:"Телефон",whatsapp:"WhatsApp",optionalWhatsapp:"WhatsApp (необязательно)",contactConsent:"Согласен опубликовать указанные контакты",contactsPrivate:"Без согласия номера останутся только у модератора и не попадут в объявление.",privatePhoneHint:"Для связи по заявке. Публикация — только с вашим согласием."
   },
   kk: {
+    addTranslation:"+ Басқа тілдегі мәтінді қосу",
+    translationHint:"Хабарландыруды таңдалған тілді қолданатын пайдаланушылар көреді. Оны көбірек адам көруі үшін аудармасын қосыңыз",
+    originalLanguage:"Түпнұсқа тілі",
+    translationTitle:"Аударма тақырыбы",
+    translationBody:"Хабарландырудың осы тілдегі мәтіні",
+    removeTranslation:"Аударманы алып тастау",
+    invalidTranslation:"Басқа тілді таңдап, аударманың тақырыбы мен мәтінін толтырыңыз.",
+    publicationTooLong:"Хабарландырудың толық мәтіні бір жарияланымға сыймайды. Түпнұсқаны немесе аудармаларды қысқартыңыз.",
     paymentRequest:"№{n} өтінім мақұлданды. {offer}. Төлем мақұлдаудан кейін. Kaspi немесе Halyk — телефон нөмірі бойынша аударым: {phone}. Төлеген соң осы хабарламаға «Төленді» деп жауап беріңіз. Құжаттар мен банк үзінділерін жібермеңіз. Төлемнің түсуін және көрсетудің басталуын иесі растайды.",
     durationDays:"Көрсету мерзімі",
     dayOne:"күн",
@@ -102,6 +118,14 @@
     phone:"Телефон",whatsapp:"WhatsApp",optionalWhatsapp:"WhatsApp (міндетті емес)",contactConsent:"Көрсетілген байланыс деректерін жариялауға келісемін",contactsPrivate:"Келісімсіз нөмірлер тек модераторда қалады және хабарландыруда жарияланбайды.",privatePhoneHint:"Өтінім бойынша байланысу үшін. Тек келісіміңізбен жарияланады."
   },
   en: {
+    addTranslation:"+ Add text in another language",
+    translationHint:"People using the selected language will see the announcement. Add a translation so more people can read it",
+    originalLanguage:"Original language",
+    translationTitle:"Translated title",
+    translationBody:"Announcement text in this language",
+    removeTranslation:"Remove translation",
+    invalidTranslation:"Choose another language and complete the translated title and text.",
+    publicationTooLong:"The combined announcement is too long for one post. Shorten the original or translations.",
     paymentRequest:"Request №{n} approved. {offer}. Pay after approval. Kaspi or Halyk — transfer by phone number: {phone}. After paying, reply to this message with “Paid”. Do not send documents or bank statements. The owner confirms receipt of payment and the start of display.",
     durationDays:"Display period",
     dayOne:"day",

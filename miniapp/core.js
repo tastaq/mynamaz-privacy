@@ -17,6 +17,41 @@
     const parsed = new Date(`${value}T12:00:00Z`);
     return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0,10) === value && value >= today;
   }
+  const languages=Object.freeze(['ru','kk','en']);
+  const languageNames=Object.freeze({ru:'Русский',kk:'Қазақша',en:'English'});
+  function originalLanguage(d){return languages.includes(d.originalLanguage)?d.originalLanguage:languages.includes(d.language)?d.language:'ru';}
+  function providedVersions(d){
+    const source=originalLanguage(d),commercial=d.type==='commercial';
+    const result={[source]:{title:text(commercial?d.title:d.need).slice(0,100),description:commercial?text(d.address)+'\n'+text(d.description):text(d.story)+'\n'+text(d.need)}};
+    for(const lang of languages)if(lang!==source&&d.translations?.[lang]){const v=d.translations[lang];result[lang]={title:text(v.title),description:(commercial?text(d.address)+'\n':'')+text(v.description)};}
+    return result;
+  }
+  function translationErrors(d){
+    const errors={},source=originalLanguage(d);
+    if(d.originalLanguage!==undefined&&d.originalLanguage!==null&&!languages.includes(d.originalLanguage))errors.originalLanguage='invalidTranslation';
+    if(d.translations===undefined)return errors;
+    if(!d.translations||typeof d.translations!=='object'||Array.isArray(d.translations)||Object.keys(d.translations).some(k=>!languages.includes(k)||k===source))return {...errors,translations:'invalidTranslation'};
+    for(const [lang,v]of Object.entries(d.translations)){
+      if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).sort().join(',')!=='description,title'){errors.translations='invalidTranslation';continue;}
+      for(const field of ['title','description']){const key='translation-'+lang+'-'+field,value=v[field];if(typeof value!=='string'||!text(value))errors[key]='required';else if(size(value)>limits[field])errors[key]='tooMany';else if(cardLike(value))errors[key]='noCards';else if(field==='title'&&/[\r\n]/.test(value))errors[key]='invalidTranslation';}
+    }
+    return errors;
+  }
+  function publicationVersions(d){const versions=providedVersions(d),source=versions[originalLanguage(d)];return Object.fromEntries(languages.map(lang=>[lang,versions[lang]||source]));}
+  const privateWarnings=Object.freeze({ru:'Частная просьба. Перевод напрямую получателю. MyNamaz не посредник; проверка не гарантирует достоверность просьбы.',kk:'Жеке өтініш. Аударым тікелей алушыға жасалады. MyNamaz делдал емес; тексеру өтініштің шынайылығына кепілдік бермейді.',en:'Private request. Transfer directly to the recipient. MyNamaz is not an intermediary; review does not guarantee that the appeal is genuine.'});
+  function publicPost(d,options){
+    const money=d.type==='help'&&d.helpKind==='money',commercial=d.type==='commercial',start=options.start??null,end=options.expiresAt;
+    const stamp=t=>new Date(t).toISOString().replace('.000Z','Z'),digits=v=>String(v??'').replace(/\D/g,'');
+    const type=commercial?{tour:'tour',learning:'learn',products:'product',shop:'service'}[d.category]:'help';
+    const lines=[commercial?'#NAMAZ_AD':'#NAMAZ_HELP','TYPE='+type,'PRIORITY=0',...(start===null?['DAYS='+options.days]:['START='+stamp(start),'EXPIRES='+stamp(end)]),'STATUS='+(start===null?'pending':'active'),'CONTACT_TYPE='+(d.contactConsent?'phone':'none'),'CONTACT='+(d.contactConsent?'+'+digits(d.phone):''),'CONTACT_PUBLICATION_CONSENT='+d.contactConsent,...(d.contactConsent&&d.whatsapp?['CONTACT_WHATSAPP=+'+digits(d.whatsapp)]:[]),'REQUEST_REF='+options.ref,'ORGANIZER_ID='+options.organizerId,'CITY='+d.city];
+    if(!commercial)lines.push('HELP_KIND='+({money:'personal_money',goods:'goods',volunteer:'volunteer'}[d.helpKind]));
+    if(money)lines.push('REQUESTER_NAME='+d.name,'REQUESTER_CITY='+d.city,'REQUESTED_AMOUNT='+d.amount+' KZT','COLLECTION_UNTIL='+stamp(almatyEndOfDay(d.until)),'PUBLICATION_CONSENT=true','VERIFICATION=owner_checked');
+    lines.push('AUDIENCE_LANGUAGES=ru,kk,en','ORIGINAL_LANGUAGE='+originalLanguage(d),'TEXT_LANGUAGES='+Object.keys(providedVersions(d)).join(','));
+    for(const [lang,v]of Object.entries(publicationVersions(d))){lines.push('','['+lang.toUpperCase()+']',v.title,v.description);if(money)lines.push(privateWarnings[lang]);}
+    return lines.join('\n')+'\n';
+  }
+  function publicationSize(d){const until=validDate(text(d.until),'0001-01-01')?d.until:'2099-12-31';return publicPost({...d,until},{start:0,expiresAt:0,days:30,organizerId:'0'.repeat(64),ref:'a'.repeat(16)}).length;}
+
   function validate(d, step = 'all', today = todayISO(), {allowLegacyCommercial=false,allowPastStart=false,ignoreTariff=false}={}) {
     const errors = {};
     if (!['help','commercial'].includes(d.type)) return {type:'invalidType'};
@@ -52,6 +87,7 @@
     if(terms&&d.type==='commercial'&&!ignoreTariff&&!(allowLegacyCommercial&&d.durationDays===undefined)){
       try{const offer=tariffOffer(d.startDate,d.durationDays);if(d.endDate!==offer.endDate)errors.endDate='invalidDateRange';if(d.tariffKey!==undefined&&d.tariffKey!==tariffKey())errors.durationDays='tariffChanged';}catch(_){errors.durationDays='invalidDuration';}
     }
+    if(details){Object.assign(errors,translationErrors(d));const required=d.type==='help'?['name','city','story','need']:['title','description','address','city'];if(!Object.keys(errors).length&&required.every(k=>text(d[k]))&&publicationSize(d)>4000)errors.publicationText='publicationTooLong';}
     return errors;
   }
   function buildMessage(d, language, strings) {
@@ -67,6 +103,8 @@
       add('category',t(d.category));add('title',d.title);add('description',d.description);add('address',d.address);add('city',d.city);add('startDate',d.startDate);add('endDate',d.endDate);lines.push(t('periodDays')+': '+periodDays(d.startDate,d.endDate));try{lines.push(t('placementPrice')+': '+formatPrice(tariffForPeriod(d).priceKzt,language));}catch(_){}
       lines.push('',t('commercialConditions')+'.');
     }
+    lines.push('',t('originalLanguage')+': '+languageNames[originalLanguage({...d,language})]);
+    for(const [lang,v]of Object.entries(providedVersions({...d,language})))if(lang!==originalLanguage({...d,language}))lines.push('','['+lang.toUpperCase()+']',v.title,v.description);
     add('phone',d.phone);if(text(d.whatsapp)) add('whatsapp',d.whatsapp);add('contactConsent',d.contactConsent === true ? t('yes') : t('contactsPrivate'));
     lines.push('',t('photosBody'),t('messageReview'));
     return lines.join('\n');
@@ -84,6 +122,8 @@
     const payload = {schema:'mynamaz-miniapp-request-v2',language,type:d.type};
     for (const key of fields) payload[key] = d[key];
     if(d.type==='commercial'&&d.durationDays!==undefined)payload.tariffKey=tariffKey();
+    if(d.originalLanguage)payload.originalLanguage=d.originalLanguage;
+    if(d.translations&&Object.keys(d.translations).length)payload.translations=JSON.parse(JSON.stringify(d.translations));
     payload.phone=text(d.phone);payload.whatsapp=text(d.whatsapp);payload.contactConsent=d.contactConsent===true;
     if(requestId!==undefined){if(!validRequestId(requestId))throw Error('invalid_request_id');payload.requestId=requestId;}
     return 'MYNAMAZ_REQUEST_V2\n'+JSON.stringify(payload);
@@ -131,5 +171,5 @@
     };
     const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);
   }
-  return Object.freeze({tariffKey,tariffTerms,tariffOffer,tariffForPeriod,termLabel,formatPrice,formatPeriod,tariffSummary,validRequestId,requestId,botChatURL,canSendData,utf8Bytes,almatyStartOfDay,periodDays,almatyISO,almatyDate,almatyDateTime,almatyEndOfDay,reviewNotice,serverEpoch,limits,phone,cardLike,todayISO,validDate,validate,buildMessage,wireMessage,handoff,methodTarget,bankLaunchURL,contrast});
+  return Object.freeze({languages,languageNames,originalLanguage,providedVersions,publicationVersions,translationErrors,publicPost,publicationSize,tariffKey,tariffTerms,tariffOffer,tariffForPeriod,termLabel,formatPrice,formatPeriod,tariffSummary,validRequestId,requestId,botChatURL,canSendData,utf8Bytes,almatyStartOfDay,periodDays,almatyISO,almatyDate,almatyDateTime,almatyEndOfDay,reviewNotice,serverEpoch,limits,phone,cardLike,todayISO,validDate,validate,buildMessage,wireMessage,handoff,methodTarget,bankLaunchURL,contrast});
 });
