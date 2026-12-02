@@ -48,7 +48,8 @@
   function translationEditor(){
     const d=state.draft,source=C.originalLanguage({...d,language:state.language}),entries=Object.entries(d.translations||{}),available=C.languages.filter(lang=>lang!==source&&!d.translations?.[lang]);
     const input=(lang,key)=>{const id='translation-'+lang+'-'+key,value=d.translations[lang][key],attrs='id="'+id+'" data-translation-lang="'+lang+'" data-translation-field="'+key+'" aria-describedby="error-'+id+'" '+(state.errors[id]?'aria-invalid="true"':'');return '<label class="field"><span class="field-label">'+esc(t(key==='title'?'translationTitle':'translationBody'))+'</span>'+(key==='title'?'<input '+attrs+' maxlength="100" value="'+esc(value)+'" autocomplete="off">':'<textarea '+attrs+' maxlength="900" rows="4">'+esc(value)+'</textarea>')+error(id)+'</label>';};
-    let html='<div class="translations"><p class="original-language">'+esc(t('originalLanguage'))+': '+esc(C.languageNames[source])+'</p>';
+    const sources=C.languages.filter(lang=>lang===source||!d.translations?.[lang]);
+    let html='<div class="translations"><label class="original-language" for="original-language">'+esc(t('originalLanguage'))+': <select id="original-language" data-original-language="1">'+sources.map(lang=>'<option value="'+lang+'"'+(lang===source?' selected':'')+'>'+esc(C.languageNames[lang])+'</option>').join('')+'</select></label>';
     if(available.length)html+='<button type="button" class="translation-add" data-action="toggle-translations" aria-expanded="'+state.translationPicker+'">'+esc(t('addTranslation'))+'</button>';
     html+='<p class="translation-hint">'+esc(t('translationHint'))+'</p>';
     if(state.translationPicker&&available.length)html+='<div class="translation-choices">'+available.map(lang=>'<button type="button" class="btn secondary" data-add-language="'+lang+'">'+esc(C.languageNames[lang])+'</button>').join('')+'</div>';
@@ -58,6 +59,7 @@
   function invalidateDraft(){state.requestId=null;sendOperation++;sendBusy=false;handedOff=false;state.draft.consent=false;const node=document.getElementById('field-consent');if(node)node.checked=false;}
   function changeTranslation(node){const lang=node.dataset.translationLang,key=node.dataset.translationField;if(!C.languages.includes(lang)||!['title','description'].includes(key)||!state.draft.translations?.[lang]||state.draft.translations[lang][key]===node.value)return;state.draft.translations[lang][key]=node.value;invalidateDraft();const id='translation-'+lang+'-'+key;delete state.errors[id];delete state.errors.publicationText;const err=document.getElementById('error-'+id);if(err)err.textContent='';node.removeAttribute('aria-invalid');}
   function addTranslation(lang){const source=C.originalLanguage({...state.draft,language:state.language});if(!C.languages.includes(lang)||lang===source||state.draft.translations[lang])return;state.draft.translations[lang]={title:'',description:''};state.translationPicker=false;invalidateDraft();render(false);document.getElementById('translation-'+lang+'-title')?.focus();}
+  function chooseOriginal(lang){if(!C.languages.includes(lang)||state.draft.translations?.[lang])return;state.originalChosen=true;if(state.draft.originalLanguage===lang)return;state.draft.originalLanguage=lang;state.errors={};state.translationPicker=false;invalidateDraft();render(false);}
   function removeTranslation(lang){if(!state.draft.translations?.[lang])return;delete state.draft.translations[lang];state.errors={};state.translationPicker=false;invalidateDraft();render(false);}
 
   function photoNote() { return `<div class="photo-note">${icon('photo')}<div><strong>${esc(t('photos'))}</strong>${esc(t('photosBody'))}</div></div>`; }
@@ -229,12 +231,12 @@
     const inset=inTelegram?sdk.contentSafeAreaInset||{}:{};
     for(const side of ['top','bottom'])document.documentElement.style.setProperty('--tg-safe-'+side,Math.max(0,Math.min(160,Number(inset[side])||0))+'px');
   }
-  document.getElementById('language').addEventListener('change',e=>{if(texts[e.target.value]){state.language=e.target.value;state.requestId=null;sendOperation++;sendBusy=false;handedOff=false;render(false);}});
+  document.getElementById('language').addEventListener('change',e=>{if(texts[e.target.value]){state.language=e.target.value;if(!state.originalChosen&&!Object.keys(state.draft.translations||{}).length)state.draft.originalLanguage=state.language;state.requestId=null;sendOperation++;sendBusy=false;handedOff=false;render(false);}});
   document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b){state.tab=b.dataset.tab;sendOperation++;sendBusy=false;render();}});
   document.querySelector('.tabs').addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();state.tab=(e.key==='Home'||e.key==='ArrowLeft')?'request':'support';render(false);document.getElementById('tab-'+state.tab).focus();}});
   content.addEventListener('submit',e=>{e.preventDefault();next();});
   content.addEventListener('input',e=>{if(e.target.dataset.translationLang){changeTranslation(e.target);return;}if(e.target.dataset.field && !['radio','checkbox','select-one'].includes(e.target.type))changeDraft(e.target);});
-  content.addEventListener('change',e=>{if(e.target.dataset.field && ['radio','checkbox','select-one'].includes(e.target.type))changeDraft(e.target);});
+  content.addEventListener('change',e=>{if(e.target.dataset.originalLanguage){chooseOriginal(e.target.value);return;}if(e.target.dataset.field && ['radio','checkbox','select-one'].includes(e.target.type))changeDraft(e.target);});
   content.addEventListener('click',e=>{
     const button=e.target.closest('button');if(!button || button.disabled)return;
     const action=button.dataset.action;
@@ -246,7 +248,7 @@
     else if(button.dataset.bankRetry)retryBank(button.dataset.bankRetry);
     else if(button.dataset.method)pay(button.dataset.method);
   });
-  function clearMemory(){sendOperation++;sendBusy=false;handedOff=false;state.requestId=null;bankOperation++;bankBusy=false;state.draft=blank();state.translationPicker=false;state.errors={};state.step=0;content.replaceChildren();}
+  function clearMemory(){sendOperation++;sendBusy=false;handedOff=false;state.requestId=null;bankOperation++;bankBusy=false;state.draft=blank();state.originalChosen=false;state.translationPicker=false;state.errors={};state.step=0;content.replaceChildren();}
   window.addEventListener('pagehide',clearMemory);
   window.addEventListener('pageshow',e=>{if(e.persisted){clearMemory();render(false);void refreshClock();}});
   if(inTelegram){
