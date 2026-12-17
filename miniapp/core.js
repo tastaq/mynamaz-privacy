@@ -11,6 +11,18 @@
   const size = value => [...text(value)].length;
   const phone = value => /^\+?[\d ()-]+$/.test(text(value)) && /^[1-9]\d{9,14}$/.test(text(value).replace(/\D/g,''));
   const cardLike = value => /(?:^|\D)(?:\d[ -]?){16,19}(?:\D|$)/.test(text(value));
+  // 17.12 (D104): help requests — warn the author and flag the moderator; card numbers 16–19 digits stay blocked by validate().
+  const paymentKinds=Object.freeze(['card','link','qr','iban']);
+  const paymentTests=Object.freeze({card:/(?:^|[^\d])\d(?:[ -]?\d){12,18}(?![\d])/,link:/https?:\/\/|www\.|tg:\/\/|\bt\.me\b|\bbit\.ly\b|\b[a-z0-9-]+\.(?:kz|com|ru|me|org|net|link|ly|io|cc|app|page)\b(?:\/|\b)|\bpaypal\b|\bko-fi\b/i,qr:/(?:^|[^a-zа-яё])qr(?![a-zа-яё])|кьюар/i,iban:{test:v=>/\biban\b|(?:^|[^а-яё])ибан(?![а-яё])/i.test(v)||/\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]){12,30}\b/.test(v)}});
+  function paymentFindings(value){const v=String(value??'');return paymentKinds.filter(k=>paymentTests[k].test(v));}
+  function paymentWhat(labels,kinds){return kinds.map(k=>labels['payment_'+k]).join(', ');}
+  function paymentScan(d){
+    if(!d||d.type!=='help')return [];
+    const out=[],push=(field,value)=>{const kinds=paymentFindings(value);if(kinds.length)out.push({field,kinds});};
+    for(const f of ['name','city','story','need'])push(f,d[f]);
+    if(d.translations&&typeof d.translations==='object')for(const [lang,v]of Object.entries(d.translations))if(v&&typeof v==='object')for(const f of ['title','description'])push('translation-'+lang+'-'+f,v[f]);
+    return out;
+  }
   function todayISO(now = new Date()) { return `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`; }
   function validDate(value, today) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -171,5 +183,5 @@
     };
     const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);
   }
-  return Object.freeze({languages,languageNames,originalLanguage,providedVersions,publicationVersions,translationErrors,publicPost,publicationSize,tariffKey,tariffTerms,tariffOffer,tariffForPeriod,termLabel,formatPrice,formatPeriod,tariffSummary,validRequestId,requestId,botChatURL,canSendData,utf8Bytes,almatyStartOfDay,periodDays,almatyISO,almatyDate,almatyDateTime,almatyEndOfDay,reviewNotice,serverEpoch,limits,phone,cardLike,todayISO,validDate,validate,buildMessage,wireMessage,handoff,methodTarget,bankLaunchURL,contrast});
+  return Object.freeze({languages,languageNames,originalLanguage,providedVersions,publicationVersions,translationErrors,publicPost,publicationSize,tariffKey,tariffTerms,tariffOffer,tariffForPeriod,termLabel,formatPrice,formatPeriod,tariffSummary,validRequestId,requestId,botChatURL,canSendData,utf8Bytes,almatyStartOfDay,periodDays,almatyISO,almatyDate,almatyDateTime,almatyEndOfDay,reviewNotice,serverEpoch,limits,phone,cardLike,paymentKinds,paymentFindings,paymentScan,paymentWhat,todayISO,validDate,validate,buildMessage,wireMessage,handoff,methodTarget,bankLaunchURL,contrast});
 });
